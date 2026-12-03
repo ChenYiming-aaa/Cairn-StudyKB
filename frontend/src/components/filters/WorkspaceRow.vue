@@ -58,7 +58,7 @@ function save() {
       <button
         type="button"
         class="node"
-        :class="{ on: active }"
+        :class="{ on: active && row.key !== '', current: active && row.key === '' }"
         :aria-label="`工作区 ${row.name}`"
         @click="emit('select', row.key)"
       >
@@ -119,6 +119,14 @@ function save() {
 .node.on {
   background: var(--c-primary-soft);
   color: var(--c-primary-ink);
+  font-weight: 600;
+}
+
+/* 「全部工作区」不是「选中了一个工作区」，而是「工作区这一维没有筛选」。
+   给它实心选中底，会与下面状态段的「全部内容」并排成两块同样的浅绿色块，
+   读起来像同一个东西写了两遍。这里只用加重文字表示「当前是全部分」。 */
+.node.current {
+  color: var(--c-text-1);
   font-weight: 600;
 }
 

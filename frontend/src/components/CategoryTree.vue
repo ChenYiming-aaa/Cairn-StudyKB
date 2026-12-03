@@ -203,7 +203,7 @@ function focusSection(which) {
 .side-search {
   position: relative;
   flex: 0 0 auto;
-  padding: var(--space-3) var(--space-3) var(--space-2);
+  padding: var(--space-4) var(--space-3) var(--space-3);
   border-bottom: 1px solid var(--c-border);
 }
 
@@ -233,7 +233,7 @@ function focusSection(which) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-2) var(--space-2) var(--space-6);
+  padding: var(--space-3) var(--space-2) var(--space-10);
 }
 
 .side-loading {

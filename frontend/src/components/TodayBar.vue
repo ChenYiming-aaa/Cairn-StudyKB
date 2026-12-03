@@ -12,6 +12,11 @@
  * **数字要落到能干活的地方**（M1）：以前整条是一个按钮，点「待整理 12」只会进仪表盘，
  * 再点一次进未筛选的知识库首页 —— 数字是入口的样子，落点却不接住它。
  * 现在这两格各自是一个按钮，直接把筛选条件带过去；「详情 →」才进仪表盘。
+ *
+ * 2026-12-03 降密度：这一行是**上下文**，不是焦点。改前它顶着一个浅绿「今日」胶囊、
+ * 12px 灰字和 38px 的条带底色，读起来像一条第三方的状态栏。现在去掉胶囊（「待整理·全库」
+ * 自带范围，「连续 0 天」自带主语，胶囊只是重复），底色与页面同色只留一条分隔线，
+ * 数字升一档让三个数成为这一行唯一的重音。
  */
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -39,7 +44,6 @@ function goReview() {
      连起来一长串」这种可访问名 —— 左栏的状态筛选也叫「待整理」，两者必须能分开 -->
 <template>
   <div class="today-bar">
-    <span class="today-tag">今日</span>
     <button
       class="cell cell-btn"
       type="button"
@@ -49,8 +53,10 @@ function goReview() {
     >
       <!-- 这个数是**全库**。仪表盘那张卡原先写的是「今天新增」，点进去落全库列表，
            两个同名不同数；2026-11-16 起两边统一为「待整理·全库」，标签里仍写明范围 -->
-      待整理·全库 <b>{{ num(today?.pending_total) }}</b>
+      <span class="cell-label">待整理·全库</span>
+      <b>{{ num(today?.pending_total) }}</b>
     </button>
+    <span class="sep" aria-hidden="true" />
     <button
       class="cell cell-btn"
       type="button"
@@ -58,10 +64,14 @@ function goReview() {
       title="打开复习队列"
       @click="goReview"
     >
-      待复习 <b :class="{ hot: (today?.due_reviews || 0) > 0 }">{{ num(today?.due_reviews) }}</b>
+      <span class="cell-label">待复习</span>
+      <b :class="{ hot: (today?.due_reviews || 0) > 0 }">{{ num(today?.due_reviews) }}</b>
     </button>
+    <span class="sep" aria-hidden="true" />
     <span class="cell">
-      连续 <b>{{ num(today?.streak_days) }}</b> 天
+      <span class="cell-label">连续</span>
+      <b>{{ num(today?.streak_days) }}</b>
+      <span class="cell-label">天</span>
     </span>
     <button
       class="more"
@@ -77,37 +87,43 @@ function goReview() {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-4);
   width: 100%;
-  height: 38px;
+  height: 44px;
   padding: 0 var(--space-6);
   border-bottom: 1px solid var(--c-border);
-  background: var(--c-bg-1);
-  font-size: var(--fs-xs);
+  /* 与内容区同底色：改前是 bg-1，顶栏/今日条/内容三层明度，读起来像三条叠起来的横幅 */
+  background: var(--c-bg-0);
+  font-size: var(--fs-sm);
   color: var(--c-text-3);
   text-align: left;
 }
 
-.today-tag {
+/* 三段之间的竖线：比留白更轻、比再加一档间距更省位置 */
+.sep {
+  width: 1px;
+  height: 12px;
   flex: none;
-  padding: 1px var(--space-2);
-  border-radius: 999px;
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
-  font-size: var(--fs-xs);
+  background: var(--c-border);
 }
 
 .cell {
   flex: none;
   display: inline-flex;
   align-items: baseline;
-  gap: 3px;
+  gap: var(--space-2);
   color: var(--c-text-3);
+}
+
+.cell-label {
+  font-size: var(--fs-sm);
+  color: var(--c-text-3);
+  white-space: nowrap;
 }
 
 /* 两格可点：不加下划线，靠 hover 底色与文字变主色提示「这里能点」 */
 .cell-btn {
-  padding: 2px var(--space-2);
+  padding: var(--space-1) var(--space-2);
   margin: 0 calc(var(--space-2) * -1);
   border: 0;
   border-radius: var(--radius-sm);
@@ -119,17 +135,17 @@ function goReview() {
 
 .cell-btn:hover {
   background: var(--c-bg-2);
-  color: var(--c-primary-ink);
+  color: var(--c-text-1);
 }
 
 .cell-btn:focus-visible,
 .more:focus-visible {
-  outline: 2px solid var(--c-primary);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .cell b {
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--c-text-1);
@@ -141,7 +157,7 @@ function goReview() {
 
 .more {
   margin-left: auto;
-  padding: 2px var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -152,6 +168,6 @@ function goReview() {
 
 .more:hover {
   background: var(--c-bg-2);
-  color: var(--c-primary-ink);
+  color: var(--c-text-1);
 }
 </style>

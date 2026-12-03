@@ -76,7 +76,7 @@ function pick(name) {
 .section {
   padding: var(--space-2) 0;
   border-top: 1px solid var(--c-border);
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 /* 与 WorkspaceBar 的 .ws-title 同一档：12 / 600 / text-2 / 0.06em */
@@ -105,33 +105,39 @@ function pick(name) {
 }
 
 .chips {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1);
-  padding: var(--space-1);
+  /* 一列而不是两列：字号升到 13px 后，`#二级Python` 这类标签在 103px 的半栏里
+     会被截成「#二级Pyth…」——同一屏 8 个标签有 5 个带省略号。单列给足 190px，
+     标签名按原样读完；左栏本来就有滚动，「长」不是问题，「读不全」才是。 */
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--space-1) var(--space-1) 0;
 }
 
+/* 2026-12-03：消掉描边与药丸圆角。改前 36 个标签是 36 个带框胶囊，左栏下半屏
+   全是盒子，读起来比内容还吵。现在是一列可点的文字块——选中态才给底色，
+   描边仍留 1px 透明占位，hover 时不发生 1px 位移。 */
 .chip {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--c-border);
-  border-radius: 999px;
-  background: var(--c-bg-0);
-  font-size: var(--fs-xs);
+  padding: 3px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--fs-sm);
   color: var(--c-text-2);
   text-align: left;
 }
 
 .chip:hover {
-  border-color: var(--c-primary-border);
+  background: var(--c-bg-2);
   color: var(--c-text-1);
 }
 
 .chip.on {
-  border-color: var(--c-primary);
+  border-color: var(--c-primary-border);
   background: var(--c-primary-soft);
   color: var(--c-primary-ink);
   font-weight: 600;
@@ -161,7 +167,7 @@ function pick(name) {
   border: none;
   background: transparent;
   color: var(--c-primary-ink);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   text-align: left;
 }
 

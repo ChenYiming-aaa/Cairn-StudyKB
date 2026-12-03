@@ -167,7 +167,6 @@ function onOpen(itemId) {
       <div class="brand">
         <img class="brand-mark" src="/logo.svg" alt="" width="22" height="22" />
         <span class="brand-name">Cairn</span>
-        <small>个人知识库</small>
       </div>
 
       <!-- 左栏折叠（T7.0）：和左栏里的窄条按钮是同一个状态 -->
@@ -318,9 +317,12 @@ function onOpen(itemId) {
 <style scoped>
 /* ── 顶栏 ──
    52px 高度不变（useLayout 与各页面的 scroll-margin 都依赖 --h-topbar）。
-   层级靠「字重 + 图标 + 间距」建立，不靠加边框。 */
+   层级靠「字重 + 图标 + 间距」建立，不靠加边框。
+   2026-12-03：品牌副标「个人知识库」删掉——它是这条顶栏上唯一一个既不可点、
+   也不随页面变化的字，除了把品牌撑宽没有别的作用；导航选中态从「整块浅绿底」
+   改成「底部一道 2px 主色 + 文字变深」，六个导航项不再是一排色块。 */
 .topbar {
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 .brand {
@@ -338,28 +340,23 @@ function onOpen(itemId) {
   line-height: 1;
 }
 
-.brand small {
-  font-size: var(--fs-xs);
-  font-weight: 400;
-  color: var(--c-text-3);
-  letter-spacing: 0;
-}
-
 /* ── 导航 ── */
 .nav {
   display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: var(--space-3);
+  align-items: stretch;
+  gap: var(--space-1);
+  margin-left: var(--space-4);
+  align-self: stretch;
   flex: none;
   white-space: nowrap;
 }
 
 .nav-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: var(--space-1) var(--space-3);
+  padding: 0 var(--space-3);
   border-radius: var(--radius-sm);
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -380,10 +377,25 @@ function onOpen(itemId) {
   box-shadow: var(--focus-ring);
 }
 
-/* 选中态：底色 + 主色文字 + 图标一起变，不只靠颜色深浅 */
+/* 选中态：文字变深 + 底部指示条。改前是 primary-soft 整块底色，
+   与左栏选中行、状态徽标用的是同一个色，顶栏因此变成「一排浅绿色块」 */
 .nav-item.on {
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
+  background: transparent;
+  color: var(--c-text-1);
+  font-weight: 600;
+}
+
+.nav-item.on::after {
+  content: '';
+  position: absolute;
+  inset: auto var(--space-3) 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--c-primary);
+}
+
+.nav-item.on:hover {
+  background: transparent;
 }
 
 /* ── 连接状态 ── */
@@ -664,10 +676,6 @@ function onOpen(itemId) {
   .topbar {
     gap: var(--space-2);
     padding: 0 var(--space-4);
-  }
-
-  .brand small {
-    display: none;
   }
 
   .conn-text {

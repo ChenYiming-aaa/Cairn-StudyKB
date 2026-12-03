@@ -12,6 +12,7 @@
  * 3. 骨架屏改成与真实行同构的三行（标题 + 元信息），内容到达时不再整块跳动。
  */
 import { ref, watch } from 'vue'
+import { vAutoAnimate } from '@formkit/auto-animate/vue'
 
 import SidePanel from './SidePanel.vue'
 import BulkMoveBar from './list/BulkMoveBar.vue'
@@ -21,6 +22,7 @@ import EmptyState from '../ui/EmptyState.vue'
 import Icon from '../ui/Icon.vue'
 import Skeleton from '../ui/Skeleton.vue'
 import { shortTime } from '../utils/format'
+import { autoAnimateOptions } from '../utils/motion'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
@@ -34,7 +36,7 @@ const props = defineProps({
   filtered: { type: Boolean, default: false },
   // 最近采集的 3 条（不受当前筛选影响）：列表因筛选变空时用来「跳回去」
   recent: { type: Array, default: () => [] },
-  // [{ id, name, item_count }]，用来显示每条属于哪个工作区、以及批量移入的下拉
+  // [{ id, name, item_count }]：批量移入的下拉用它列出目标工作区
   workspaces: { type: Array, default: () => [] },
   // { done, total }：批量移入进行中。按钮要靠它禁用并显示进度
   moving: { type: Object, default: null },
@@ -51,11 +53,8 @@ const keyword = ref(props.q)
 const picked = defineModel('picked', { type: Array, default: () => [] })
 let timer = null
 
-/** id → 名字。不做成 Map 是为了让模板里一行就能用（列表最多 50 条，线性找也不慢） */
-function wsName(id) {
-  if (!id) return ''
-  return (props.workspaces || []).find((ws) => ws.id === id)?.name || ''
-}
+/** 列表增删 / 筛选重排的过渡参数。时长读 --dur-enter，减少动效时归零。 */
+const rowsMotion = autoAnimateOptions()
 
 function toggle(id) {
   picked.value = picked.value.includes(id)
@@ -201,14 +200,13 @@ function clearKeyword() {
         </ul>
       </template>
 
-      <ul v-else class="rows">
+      <ul v-else v-auto-animate="rowsMotion" class="rows">
         <ItemRow
           v-for="item in items"
           :key="item.id"
           :item="item"
           :active="item.id === activeId"
           :picked="picked.includes(item.id)"
-          :ws-name="wsName(item.workspace_id)"
           @select="emit('select', $event)"
           @toggle="toggle"
         />
@@ -226,11 +224,11 @@ function clearKeyword() {
 
 .list-toolbar {
   flex: 0 0 auto;
-  padding: var(--space-3);
+  padding: var(--space-4) var(--space-3) var(--space-3);
   border-bottom: 1px solid var(--c-border);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 /* ── 搜索框 ── */
@@ -290,7 +288,7 @@ function clearKeyword() {
   justify-content: space-between;
   gap: var(--space-2);
   min-height: 28px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--c-text-3);
 }
 
@@ -382,10 +380,10 @@ function clearKeyword() {
 .rows {
   list-style: none;
   margin: 0;
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 /* ── 骨架 ── */

@@ -1,14 +1,18 @@
 <script setup>
 /**
- * 列表里的一行（T9.9 从 ItemList 拆出来；v0.5 重做视觉）。
+ * 列表里的一行（T9.9 从 ItemList 拆出来；v0.5 重做视觉，2026-12-03 降密度）。
  *
  * 为什么是「勾选框 + 按钮」两个元素而不是一个整行按钮：`<input>` 不能嵌在 `<button>` 里，
  * 浏览器会把它甩到按钮外面。所以勾选框做兄弟节点，行主体仍是按钮（键盘可聚焦、可回车打开）。
  *
- * v0.5 的三处改动：
- * 1. 状态徽标从纯色块换成「图标 + 文字 + 色」三重表达，黑白打印也读得出状态。
- * 2. 补一行摘要（有 summary 才显示）：只有标题的列表无法判断哪条值得点进去。
- * 3. 分类与工作区加图标前缀，让「这是分类」/「这是工作区」不必靠位置猜。
+ * 2026-12-03 的三处减法（`docs/dev/视觉密度与焦点-2026-12-03.md`）：
+ * 1. **「已整理」不再挂徽标**。9 行 9 个相同的绿块是底色，不是信号；状态由左栏筛选与徽标
+ *    承担，行内只留例外（待整理 / 整理中 / 失败）。改前一行有 4 项元信息挤在 320px 里，
+ *    分类名被压到 35px、只剩一个字——减法先修的是这个。
+ * 2. **工作区名不进行内**。左栏就是按工作区筛的，详情页头也有归属下拉；行内再写一遍
+ *    是第三次重复。省下的宽度给分类名，不再截断。
+ * 3. 标题升到 `--fs-lg` 并加重，摘要与元信息升到 13px：密度不是靠"字小"降下来的，
+ *    恰恰相反——把主信息放大、把辅助信息减掉，同样的高度里读起来才松。
  */
 import { computed } from 'vue'
 
@@ -22,14 +26,15 @@ const props = defineProps({
   item: { type: Object, required: true },
   active: { type: Boolean, default: false },
   picked: { type: Boolean, default: false },
-  // 所属工作区名字；空串 = 未归类，不显示
-  wsName: { type: String, default: '' },
 })
 const emit = defineEmits(['select', 'toggle'])
 
 /** 摘要只取一行，超过由 CSS 裁；没有 summary 就不占位，避免留下一行空高。
     用 computed 而不是算一次：整理完成后 summary 会回来，这一行要跟着更新。 */
 const excerpt = computed(() => (props.item.summary || '').trim())
+
+/** 「已整理」是常态，不挂徽标；只有待整理 / 整理中 / 失败才需要在这一行里被看见 */
+const showStatus = computed(() => props.item.status !== 'ready')
 </script>
 
 <template>
@@ -49,6 +54,7 @@ const excerpt = computed(() => (props.item.summary || '').trim())
 
       <span class="row-meta">
         <Badge
+          v-if="showStatus"
           :tone="statusOf(item.status)[1]"
           :dot="item.status !== 'organizing'"
           :pulse="item.status === 'organizing'"
@@ -59,11 +65,6 @@ const excerpt = computed(() => (props.item.summary || '').trim())
         <span v-if="item.category" class="row-chip">
           <Icon name="tag" :size="12" />
           <span class="row-chip-text">{{ item.category }}</span>
-        </span>
-
-        <span v-if="wsName" class="row-chip">
-          <Icon name="folder" :size="12" />
-          <span class="row-chip-text">{{ wsName }}</span>
         </span>
 
         <span class="row-time">{{ shortTime(item.created_at) }}</span>
@@ -84,7 +85,7 @@ const excerpt = computed(() => (props.item.summary || '').trim())
 /* 勾选区与行主体等高对齐：只在第一行文字处，不跟着多行标题往下掉 */
 .row-pick {
   flex: none;
-  margin: var(--space-3) 0 0 var(--space-2);
+  margin: var(--space-4) 0 0 var(--space-2);
 }
 
 .row {
@@ -92,10 +93,10 @@ const excerpt = computed(() => (props.item.summary || '').trim())
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-3) var(--space-3);
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -105,7 +106,7 @@ const excerpt = computed(() => (props.item.summary || '').trim())
 }
 
 .row:hover {
-  background: var(--c-bg-0);
+  background: var(--c-bg-1);
 }
 
 .row:focus-visible {
@@ -113,19 +114,21 @@ const excerpt = computed(() => (props.item.summary || '').trim())
   box-shadow: var(--focus-ring);
 }
 
-/* 选中态：底色 + 左侧一道 2px 主色，位置指示在任何主题下都明确 */
+/* 选中态：底色 + 主色边，位置指示在任何主题下都明确 */
 .row.on {
   background: var(--c-primary-soft);
   border-color: var(--c-primary-border);
 }
 
+/* 一行里的第一眼。改前是 --fs-md(14)/500，与摘要只差 1px 字号，层级全靠字重硬撑。
+   升到 --fs-lg 并加重：一行里先看到标题，再看到摘要，最后才是元信息。 */
 .row-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: var(--fs-md);
-  font-weight: 500;
+  font-size: var(--fs-lg);
+  font-weight: 600;
   line-height: var(--lh-title);
   color: var(--c-text-1);
 }
@@ -135,28 +138,28 @@ const excerpt = computed(() => (props.item.summary || '').trim())
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   line-height: var(--lh-body);
-  color: var(--c-text-3);
+  color: var(--c-text-2);
 }
 
 .row-meta {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: 2px;
-  font-size: var(--fs-xs);
+  margin-top: var(--space-1);
+  font-size: var(--fs-sm);
   color: var(--c-text-3);
   min-width: 0;
 }
 
-/* 分类与工作区常是长名字：给独立的截断预算，不挤掉时间 */
+/* 分类名给足预算：改前 96px 的上限在 320px 列里只够两个字，全库的分类名都被截断。
+   现在行内只剩「状态例外 + 分类 + 时间」三项，分类可以按内容宽度走。 */
 .row-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-1);
   min-width: 0;
-  max-width: 96px;
   color: var(--c-text-3);
 }
 

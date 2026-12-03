@@ -14,21 +14,32 @@
  *    并且只动 transform / opacity。
  */
 import { ref } from 'vue'
+import { vAutoAnimate } from '@formkit/auto-animate/vue'
 
 import Icon from '../../ui/Icon.vue'
+import { autoAnimateOptions } from '../../utils/motion'
 
-defineProps({
+const props = defineProps({
   title: { type: String, default: '内容概览' },
   // 折叠后仍要看得见的那句话，例如「4 / 6 步已完成」
   headline: { type: String, default: '' },
   percent: { type: Number, default: 0 },
+  /**
+   * 初始是否收起。2026-12-03：详情页按状态传值 —— 已整理的内容进来是为了**读**，
+   * 这块 300px 高的概览压在正文上面，首屏只剩标题和一张数据卡；待整理 / 整理中的内容
+   * 进来是为了**做下一步**，概览就是任务面板，必须展开。
+   * 组件本身不判断状态：它不知道 `item`，也不该知道。
+   */
+  defaultCollapsed: { type: Boolean, default: false },
 })
 
-const collapsed = ref(false)
+const collapsed = ref(props.defaultCollapsed)
+/** 展开/收起的高度过渡：时长读 --dur-enter，减少动效时归零 */
+const bodyMotion = autoAnimateOptions()
 </script>
 
 <template>
-  <section class="insight" :class="{ 'is-collapsed': collapsed }">
+  <section v-auto-animate="bodyMotion" class="insight" :class="{ 'is-collapsed': collapsed }">
     <header class="insight-head">
       <button
         class="insight-toggle"
@@ -48,7 +59,9 @@ const collapsed = ref(false)
       </span>
     </header>
 
-    <div v-show="!collapsed" class="insight-body">
+    <!-- v-if 而不是 v-show：auto-animate 只对「子节点增删」做高度过渡，v-show 改动的是
+         同一节点的 display，库看不到这次变化。面板里没有需要保留状态的表单控件。 -->
+    <div v-if="!collapsed" class="insight-body">
       <div class="insight-main">
         <slot />
       </div>
@@ -143,7 +156,6 @@ const collapsed = ref(false)
   grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
   gap: var(--space-5);
   padding: var(--space-4);
-  animation: insight-in var(--dur-enter) var(--ease-out) both;
 }
 
 .insight-main {
@@ -162,18 +174,6 @@ const collapsed = ref(false)
   border-left: 1px solid var(--c-border);
 }
 
-@keyframes insight-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* 窄窗：两列并一列，侧栏的左边框改成上分隔线 */
 @media (max-width: 1080px) {
   .insight-body {
@@ -190,10 +190,6 @@ const collapsed = ref(false)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .insight-body {
-    animation: none;
-  }
-
   .insight-meter-fill {
     transition: none;
   }

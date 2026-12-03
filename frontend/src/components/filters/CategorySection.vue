@@ -265,7 +265,7 @@ function hiddenTags(cat) {
   border: none;
   background: transparent;
   color: var(--c-primary-ink);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   text-align: left;
 }
 

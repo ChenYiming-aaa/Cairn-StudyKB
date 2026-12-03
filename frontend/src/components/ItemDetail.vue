@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { motion } from 'motion-v'
 
 import { api, friendlyMessage, pollTask } from '../api/client'
 import MindmapPane from './MindmapPane.vue'
@@ -22,6 +23,7 @@ import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
 import { usable } from '../utils/components'
 import { fullTime } from '../utils/format'
+import { motionTransition } from '../utils/motion'
 
 const props = defineProps({
   item: { type: Object, default: null },
@@ -45,6 +47,8 @@ const { theme, resolvedMode } = useTheme()
 
 const tab = ref('summary')
 const organizing = ref(false)
+/** 换内容时的进场过渡：时长读 --dur-enter，减少动效时归零（不是 1ms） */
+const swapTransition = motionTransition()
 // 笔记页签里的导图折叠块是否展开（2026-11-17 从一级页签降下来）
 const mindmapOpen = ref(false)
 function onMindmapToggle(event) {
@@ -467,12 +471,14 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-else-if="!item" class="detail-state">
-      <!-- D-01：两种空态分开说，否则「库里有内容但没选中」会被说成「还没有内容」 -->
+      <!-- D-01：两种空态分开说，否则「库里有内容但没选中」会被说成「还没有内容」。
+           2026-12-03：第二句砍掉「整理完成后，摘要、要点与思维导图都会出现在这里」——
+           用户此刻要的是「怎么开始」，不是产物清单；产物列在左侧筛选与页签里都有。 -->
       <EmptyState
         v-if="hasItems"
         icon="inbox"
         title="这里放你的摘要、笔记和原文"
-        description="从左侧选一条开始读。整理完成后，摘要、要点与思维导图都会出现在这里。"
+        description="从左侧选一条开始读。"
       />
       <EmptyState
         v-else
@@ -485,32 +491,43 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
-      <DetailHeader
-        :item="item"
-        :busy="busy"
-        :organizing="organizing"
-        :reocr-busy="reocrBusy"
-        :file-state="fileState"
-        :needs-read="needsRead"
-        :ocr-ready="ocrReady"
-        :can-import-exam="canImportExam"
-        :exam-blocked-by-read="examBlockedByRead"
-        :workspaces="workspaces"
-        @organize="organize"
-        @remove="remove"
-        @practice="practiceThis"
-        @reocr="reocr"
-        @install-ocr="openSettings('downloads')"
-        @import-exam="openExamReview"
-        @move="onWorkspaceChange"
-        @title-saved="emit('refresh', item.id)"
-      />
-
-      <InsightPanel
-        class="detail-insight"
-        :headline="`${doneCount} / ${steps.length} 步已完成`"
-        :percent="percent"
+      <!-- 换一条内容时的进场：整体上移 6px + 淡入。
+           key 绑 item.id 是必须的——InsightPanel 的折叠状态在 setup 里初始化，
+           组件复用的话「从待整理切到已整理」不会重新决定展开/收起。 -->
+      <motion.div
+        :key="item.id"
+        class="detail-swap"
+        :initial="{ opacity: 0, y: 6 }"
+        :animate="{ opacity: 1, y: 0 }"
+        :transition="swapTransition"
       >
+        <DetailHeader
+          :item="item"
+          :busy="busy"
+          :organizing="organizing"
+          :reocr-busy="reocrBusy"
+          :file-state="fileState"
+          :needs-read="needsRead"
+          :ocr-ready="ocrReady"
+          :can-import-exam="canImportExam"
+          :exam-blocked-by-read="examBlockedByRead"
+          :workspaces="workspaces"
+          @organize="organize"
+          @remove="remove"
+          @practice="practiceThis"
+          @reocr="reocr"
+          @install-ocr="openSettings('downloads')"
+          @import-exam="openExamReview"
+          @move="onWorkspaceChange"
+          @title-saved="emit('refresh', item.id)"
+        />
+
+        <InsightPanel
+          class="detail-insight"
+          :headline="`${doneCount} / ${steps.length} 步已完成`"
+          :percent="percent"
+          :default-collapsed="item.status === 'ready'"
+        >
         <div class="stat-grid">
           <StatTile
             label="原文"
@@ -581,6 +598,7 @@ onBeforeUnmount(() => {
           <CompletenessList :steps="steps" :busy="busy" @action="onStepAction" />
         </template>
       </InsightPanel>
+      </motion.div>
 
       <p v-if="item.truncated" class="truncated-note">
         原文超过 5 万字，整理时只读开头 4 万字和结尾 1 万字；原文完整保留，不受影响。
@@ -633,8 +651,13 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  padding: var(--space-4) var(--space-6) 0;
+  padding: var(--space-5) var(--space-8) 0;
   background: var(--c-bg-0);
+}
+
+/* 页头 + 概览这一块是换内容时进场的那一层：不参与伸缩，高度按内容走 */
+.detail-swap {
+  flex: none;
 }
 
 .detail-state {
@@ -644,7 +667,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   min-height: 0;
-  padding-bottom: var(--space-8);
+  padding-bottom: var(--space-10);
 }
 
 .detail-loading {
