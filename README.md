@@ -20,7 +20,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey.svg" alt="Platform">
-  <img src="https://img.shields.io/badge/version-0.5.0-green.svg" alt="Version">
+  <img src="https://img.shields.io/badge/version-0.5.1-green.svg" alt="Version">
   <a href="https://github.com/ChenYiming-aaa/Cairn-StudyKB/actions/workflows/ci.yml"><img src="https://github.com/ChenYiming-aaa/Cairn-StudyKB/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/data-100%25%20local-success.svg" alt="Local first">
 </p>
@@ -489,6 +489,25 @@ v0.3.2 就是这样，不粉饰：
 **拆题拆成什么样，命令行里就能看**：`cd backend && .venv/Scripts/python.exe ../tools/inspect_exam.py python`（不带参数就跑全部样本）。它只走规则层、不调模型不碰库，题数 / 答案率 / 每题的题干与选项一次列全，改清洗规则时用它对比前后差异比开界面快。
 
 **引用跳页对不对，也用真样本走一遍**：`python tools/walk_locate.py`（默认 `samples/python/twocol.pdf`，`--sample java/exam.pdf` 换一份）。它真上传、真识别、再用真切块器切出来的每一块验落页 —— 夹具里永远不会有「每页页脚印同一句图注」「两道题里写同一行代码」这类排版陷阱，10 页双栏讲义约 60 秒。
+
+## 弹簧动效组件（已接入）
+
+`frontend/src/ui/` 下有六个走 **motion-v 弹簧**（`stiffness` / `damping` / `mass`）的组件：`MorphIcon`（Menu↔X 路径变形）、`SpringButton`、`MorphDialog`（**给了触发器时**从触发位置生长，没给就直接出现）、`AnimatedTabs`（指示器弹簧滑动）、`KnowledgeCard`、`Loading`（骨架屏 + 转圈）。默认弹簧参数与推荐区间集中在 [`frontend/src/utils/spring.js`](frontend/src/utils/spring.js)。
+
+**四个已替换掉对应的旧原语**，调用点只改 import（模板标签名不变）：
+
+| 新组件 | 替换了 | 落地位置 | 替换时注意 |
+|---|---|---|---|
+| `SpringButton` | `Button` | `ItemList` / `ItemDetail` / `detail/DetailHeader` | 补了 `secondary` 变体且默认值与 `Button` 一致——默认值不同会把全站次级按钮变成主操作 |
+| `AnimatedTabs` | `Tabs` | `ItemDetail`（`.detail-tabs`） | 保留 `.tabs` / `.tab` / `.on` 类名（验收脚本按它们定位）；面板按「有没有同名具名插槽」自动决定渲染，根元素就是页签栏 |
+| `Loading` | `Skeleton` | `ItemList` / `ItemDetail`（9 处） | 默认尺寸（12 / 64 / 32）与圆角逐条一致；骨架是 `aria-hidden`，播报由调用方容器负责 |
+| `MorphDialog` | `Dialog` | `detail/DetailHeader`（删除确认） | 不用原生 `<dialog>`（layoutId 投影与 top-layer 冲突），焦点陷阱 / Esc / 遮罩自己实现 |
+
+`MorphIcon` 与 `KnowledgeCard` 没有对应的旧原语，尚未接入正式界面，只在开发期预览页里（`npm run dev` 后开 `/#/motion-lab`，正式构建会被摇掉）。
+
+旧原语文件 `ui/Button.vue` / `Dialog.vue` / `Tabs.vue` / `Skeleton.vue` 仍留在仓库里，**当前零引用**——确认不再需要时再删。
+
+弹簧没有固定时长，与 `--dur-*` 治理天然冲突；`tools/check_motion_tokens.py` 的断言范围在接入更多组件前需要单独评估。
 
 ## 许可
 
