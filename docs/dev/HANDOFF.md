@@ -18,16 +18,16 @@
 
 ---
 
-## 当前状态（2026-11-27 · 每次会话结束更新这一段）
+## 当前状态（2026-12-04 · 每次会话结束更新这一段）
 
 | 项 | 值 |
 |---|---|
-| 阶段 | **v0.4 优化线**：`docs/dev/优化方案-v0.4.md` 共 7 批。**批 1–5 已完成并随 v0.3.8 发布**；批 6 进行中（提示词输出 schema 已完成，剩三组单测：organizer 失败码 / `review.next_interval` 边界 / `exam.commit` 事务回滚）；批 7 P2 待开工 |
+| 阶段 | **v0.5 外观线**：`docs/dev/视觉密度与焦点-2026-12-03.md` 的减法已随 v0.5.0 发布；v0.5.1 把四个原语换成弹簧动效组件。旧原语 `ui/Button.vue` / `Dialog.vue` / `Tabs.vue` / `Skeleton.vue` **当前零引用、文件仍在**，用户确认效果后再删 |
 | 功能基线 | M11 已完成（v0.3 三层：识别 / 试卷 / 原件呈现）。里程碑台账在 `执行计划-v0.3-M9-M11.md` §9，各里程碑细节在 `milestones/` |
-| 版本 | **0.4.0**（**五处**一致：`pyproject` / `app/version.py` / 两个 `package.json` / README 徽标；`tools/bump_version.py --check`） |
-| 发布 | 最新 Release **`v0.4.0`**（2026-11-27，`Cairn-0.4.0-setup.exe` 184,499,129 B，sha256 `1eae68b0…`，tag 指 `1fe683d`，`/releases/latest` 指向它、已进更新通道）。历史：v0.3.8 / v0.3.7 / v0.3.5 / v0.3.3 / v0.3.2 / v0.3.1 / v0.3.0 / v0.3.0-alpha.1 / v0.2.x |
-| 最近验收 | 2026-11-27（v0.4.0 发版前）：eslint 干净 · build 3.2 s（主包 440.94 kB）· `verify_m5` **39/39** · `verify_m7` 99/99 · `verify_m11` 61/61 · `pytest` 38/38 · `verify_pool` 23/23 · `verify_backup` 33/33 · `verify_m4` 78/78 · `verify_m10` 151/151 · `check_motion_tokens` 全过 · `check_contrast` 12 组达标 · `doc_check --strict` 0 FAIL / 0 WARN · `bump_version --check` 五处 0.4.0 · 包内冒烟 `/api/version` = 0.4.0 / `1fe683d`，`assets/pdf.worker.min-*.mjs` 为 `text/javascript`，包内页面零控制台报错 |
-| 下一件事 | 批 6 剩余三组单测：organizer 三种失败返回对应的错误码、`review.next_interval` 边界、`exam.commit` 事务回滚（`优化方案-v0.4.md` §4.2）；然后批 7 P2 |
+| 版本 | **0.5.1**（**五处**一致：`pyproject` / `app/version.py` / 两个 `package.json` / README 徽标；`tools/bump_version.py --check`） |
+| 发布 | 最新 Release **`v0.5.1`**（2026-12-04，`Cairn-0.5.1-setup.exe` 184,552,675 B，sha256 `5fb17048…`，tag 指 `dfb4bd7`，`/releases/latest` 指向它、已进更新通道）。历史：v0.5.0 / v0.4.0 / v0.3.8 / v0.3.7 / v0.3.5 / v0.3.3 / v0.3.2 / v0.3.1 / v0.3.0 / v0.3.0-alpha.1 / v0.2.x |
+| 最近验收 | 2026-12-04（v0.5.1 发版前）：eslint 干净 · build 5.08 s（主包 624.64 kB / gzip 218.40 kB）· `verify_m7` 99/99 · `verify_m11` 61/61 · `pytest` 38/38 · `verify_pool` 23/23 · `verify_backup` 33/33 · `check_motion_tokens` 全过 · `doc_check --strict` 0 FAIL / 0 WARN · `bump_version --check` 五处 0.5.1 · 真实界面替换验收 41 项全绿 · 包内冒烟 `/api/version` = 0.5.1 / `dfb4bd7`，worker mjs 为 `text/javascript`，`cairn-demo` 与 `motion-lab` 在包内均为 0 |
+| 下一件事 | 等用户确认弹簧动效的观感后删掉四个零引用旧原语；`check_motion_tokens.py` 的断言范围在接入更多弹簧组件前要单独评估（弹簧不写 CSS transition，天然不在它范围内） |
 | 在线演示 | <https://chenyiming-aaa.github.io/Cairn-StudyKB/> —— `VITE_DEMO=1` 静态演示，`pages.yml` 随 main 自动重建；**仓库必须 Public**（免费账号私有仓库不支持 Pages） |
 | 许可证 | MIT（`LICENSE`） |
 | 台账 | 本文件只留「当前状态 + 归档索引 + 2026-11-17 起的条目」。M4–M11 在 `archive/HANDOFF-2026-11-07至11-14.md`，M0–M3 在 `archive/HANDOFF-2026-11-05至11-07.md` |
