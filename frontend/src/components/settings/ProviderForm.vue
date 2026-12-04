@@ -6,11 +6,17 @@
  * 因为两边的校验、提示、错误文案一旦分叉，用户会看到「同样的 Key 这里能存那里不能」。
  *
  * 硬约束：**Key 绝不回显**。输入框永远是空白，只显示「已配置 / 未配置」（红线 7）。
+ *
+ * 2026-12-04 重排：原来四行输入框从上到下排，用户看不出「这个服务能干什么」。
+ * 现在头一行是服务说明，正文分三段：接口地址（带官方写法与一键恢复）、
+ * 模型（名字 + 能力 + 用途）、连通性（探测）。说明文字全部来自 `providerFacts.js`
+ * —— 那是按 DeepSeek 官网 2026-12 的文档核对的，改官网才改那里。
  */
 import { computed, ref, watch } from 'vue'
 
 import { api, friendlyMessage } from '../../api/client'
 import { useToast } from '../../composables/useToast'
+import { factsOf, modelFact } from './providerFacts'
 
 const props = defineProps({
   pid: { type: String, required: true },
@@ -20,6 +26,7 @@ const props = defineProps({
 const emit = defineEmits(['base-url', 'saved', 'models'])
 
 const toast = useToast()
+const facts = computed(() => factsOf(props.pid))
 const baseUrl = ref(props.conf.base_url || '')
 const apiKey = ref('')
 const saving = ref(false)
@@ -42,6 +49,20 @@ const canRemember = computed(() => {
   const saved = models.value
   return found.length !== saved.length || found.some((m) => !saved.includes(m))
 })
+// 地址与服务商官方地址不同时，给一个一键回到官方地址的出口
+const canResetBase = computed(
+  () => Boolean(facts.value.fallbackBaseUrl) && baseUrl.value.trim() !== facts.value.fallbackBaseUrl
+)
+
+/** 模型行：名字 + 能认出来的官网说明；认不出就只显示名字（不编造能力） */
+const modelRows = computed(() =>
+  models.value.map((name) => ({ name, fact: modelFact(props.pid, name) }))
+)
+
+function useDefaultBase() {
+  baseUrl.value = facts.value.fallbackBaseUrl
+  commitBase()
+}
 
 function commitBase() {
   const value = baseUrl.value.trim()
@@ -109,24 +130,51 @@ async function runProbe() {
 <template>
   <section class="pcard" :class="{ collapsed: !open }">
     <header class="pcard-head" @click="open = !open">
-      <span class="chev">{{ open ? '▾' : '▸' }}</span>
-      <h3 class="pcard-title">{{ conf.label || pid }}</h3>
-      <span class="chip" :class="conf.has_key ? 'ok' : 'miss'">
-        {{ conf.has_key ? 'Key 已配置' : 'Key 未配置' }}
-      </span>
-      <span v-if="!open" class="pcard-sub">{{ conf.base_url || '未设置接口地址' }}</span>
+      <span class="chev" aria-hidden="true">{{ open ? '▾' : '▸' }}</span>
+      <div class="pcard-id">
+        <h3 class="pcard-title">
+          {{ conf.label || pid }}
+          <span class="chip" :class="conf.has_key ? 'ok' : 'miss'">
+            {{ conf.has_key ? 'Key 已配置' : 'Key 未配置' }}
+          </span>
+        </h3>
+        <!-- 副标题只说「它现在连哪儿」：服务是什么、能干什么，下面的模型清单已经写了 -->
+        <span class="pcard-sub">
+          {{ conf.base_url || '未设置接口地址' }}
+        </span>
+      </div>
       <span class="spacer" />
       <span class="pcard-count">{{ models.length }} 个模型</span>
     </header>
 
     <div v-if="open" class="pcard-body">
+      <div v-if="facts.docsUrl || facts.keyUrl" class="meta-row">
+        <a v-if="facts.docsUrl" :href="facts.docsUrl" target="_blank" rel="noreferrer">
+          官方文档与价格 ↗
+        </a>
+        <a v-if="facts.keyUrl" :href="facts.keyUrl" target="_blank" rel="noreferrer">
+          申请 Key ↗
+        </a>
+      </div>
+
       <div class="field">
-        <span class="field-label">接口地址</span>
+        <div class="field-head">
+          <span class="field-label">接口地址</span>
+          <button
+            v-if="canResetBase"
+            class="link-btn"
+            type="button"
+            @click="useDefaultBase"
+          >
+            用官方地址
+          </button>
+        </div>
         <input
           v-model="baseUrl"
-          class="input"
-          placeholder="https://api.deepseek.com（DeepSeek 不带 /v1）"
+          class="input mono"
+          :placeholder="facts.placeholder"
           spellcheck="false"
+          aria-label="接口地址"
           @blur="commitBase"
           @keyup.enter="commitBase"
         />
@@ -141,6 +189,7 @@ async function runProbe() {
             type="password"
             autocomplete="off"
             spellcheck="false"
+            aria-label="API Key"
             :placeholder="conf.has_key ? '已配置，粘贴新 Key 可替换' : '粘贴 Key（sk-…）'"
             @keyup.enter="saveKey"
           />
@@ -156,7 +205,27 @@ async function runProbe() {
             {{ saving ? '保存中…' : '保存 Key' }}
           </button>
         </div>
-        <p class="hint">只写进本机 <code>.env</code></p>
+      </div>
+
+      <div class="field">
+        <span class="field-label">可选模型</span>
+        <ul v-if="modelRows.length" class="model-list">
+          <li v-for="row in modelRows" :key="row.name" class="model-row">
+            <span class="m-name mono">{{ row.name }}</span>
+            <template v-if="row.fact">
+              <span class="m-title">{{ row.fact.title }}</span>
+              <span
+                v-for="tag in row.fact.tags"
+                :key="tag"
+                class="m-tag"
+                :class="{ warn: tag === '已弃用' }"
+              >
+                {{ tag }}
+              </span>
+            </template>
+          </li>
+        </ul>
+        <p v-else class="hint">尚未探测</p>
       </div>
 
       <div class="probe-row">
@@ -177,9 +246,6 @@ async function runProbe() {
         </span>
         <span v-else-if="probe" class="probe-bad">
           {{ probe.hint || probe.error_code }}
-        </span>
-        <span v-else-if="models.length" class="probe-idle">
-          已存 {{ models.length }} 个模型
         </span>
         <button
           v-if="canRemember"
@@ -206,7 +272,7 @@ async function runProbe() {
 .pcard-head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   cursor: pointer;
 }
@@ -216,11 +282,22 @@ async function runProbe() {
 }
 
 .chev {
+  flex: none;
   color: var(--c-text-3);
   font-size: var(--fs-xs);
 }
 
+.pcard-id {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .pcard-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   font-size: var(--fs-md);
   font-weight: 600;
@@ -235,6 +312,7 @@ async function runProbe() {
 }
 
 .pcard-count {
+  flex: none;
   color: var(--c-text-3);
   font-size: var(--fs-xs);
 }
@@ -247,6 +325,7 @@ async function runProbe() {
   padding: 1px var(--space-2);
   border-radius: 999px;
   font-size: var(--fs-xs);
+  font-weight: 400;
   background: var(--c-bg-2);
   color: var(--c-text-2);
 }
@@ -265,13 +344,39 @@ async function runProbe() {
   padding: 0 var(--space-4) var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
+}
+
+/* 只放宽一点上边距：原来外面套一层灰底盒子，右侧大片空白看着像没加载完 */
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-1);
+  font-size: var(--fs-xs);
+}
+
+.meta-row a {
+  color: var(--c-primary-ink);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.meta-row a:hover {
+  color: var(--c-primary-hover);
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .field-label {
@@ -295,18 +400,61 @@ async function runProbe() {
 .hint {
   margin: 0;
   font-size: var(--fs-xs);
+  line-height: 1.6;
   color: var(--c-text-3);
 }
 
-.hint code {
-  padding: 0 3px;
-  border-radius: 3px;
+/* ── 模型清单：一行一个，名字在左、能力在右、用途在下一行 ── */
+.model-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.model-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-xs);
+  background: var(--c-surface-1);
+}
+
+.model-row + .model-row {
+  border-top: 1px solid var(--c-border);
+}
+
+.m-name {
+  font-size: var(--fs-sm);
+  color: var(--c-text-1);
+}
+
+.m-title {
+  color: var(--c-text-2);
+}
+
+.m-tag {
+  padding: 0 6px;
+  border-radius: 999px;
   background: var(--c-bg-2);
-  font-family: var(--font-mono);
+  color: var(--c-text-2);
+  line-height: 18px;
+}
+
+.m-tag.warn {
+  background: var(--c-warning-soft);
+  color: var(--c-warning-ink);
 }
 
 .probe-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   font-size: var(--fs-xs);
@@ -318,9 +466,5 @@ async function runProbe() {
 
 .probe-bad {
   color: var(--c-danger-ink);
-}
-
-.probe-idle {
-  color: var(--c-text-3);
 }
 </style>

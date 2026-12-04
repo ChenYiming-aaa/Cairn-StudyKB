@@ -203,7 +203,9 @@ function focusSection(which) {
 .side-search {
   position: relative;
   flex: 0 0 auto;
-  padding: var(--space-4) var(--space-3) var(--space-3);
+  /* 左栏内容从 12px 提到 16px：搜索框、工作区名、分类名共用同一条左基线，
+     贴着栏边时整列字读起来像溢出而不是「在面板里」（2026-12-04）。 */
+  padding: var(--space-4) var(--space-4) var(--space-3);
   border-bottom: 1px solid var(--c-border);
 }
 
@@ -233,7 +235,10 @@ function focusSection(which) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-3) var(--space-2) var(--space-10);
+  /* 2026-12-04：左右 12 → 16，与搜索框同一条基线。
+     之前工作区行在 20、状态行在 16、分类行在 12 —— 三块的悬停底色左边界各不相同，
+     右边界也差 5px，整列看起来像没对齐的表格。 */
+  padding: var(--space-3) var(--space-4) var(--space-10);
 }
 
 .side-loading {

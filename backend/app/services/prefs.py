@@ -43,7 +43,11 @@ DEFAULT_PROVIDER = {
         "base_url": "https://api.deepseek.com",
         "key_env": "LLM_API_KEY",
         "supports_effort": True,
-        "models": ["deepseek-flash", "deepseek-reasoner"],
+        # 2026-12-04 核对官网（https://api-docs.deepseek.com/zh-cn/quick_start/pricing）：
+        # 现役模型是 deepseek-flash（V4.1-Flash）与 deepseek-v4-pro（V4-Pro），都是 1M 上下文、
+        # 最大 384K 输出、默认思考模式。旧名 deepseek-chat / deepseek-reasoner 已于 2026-07-24 弃用，
+        # 不能再出现在默认列表里（见 LEGACY_MODEL_ALIASES 的迁移）。
+        "models": ["deepseek-flash", "deepseek-v4-pro"],
     },
     "custom": {
         "label": "OpenAI 兼容",
@@ -54,7 +58,32 @@ DEFAULT_PROVIDER = {
     },
 }
 
+# 已弃用的旧模型名 → 现名。只用于把老配置平滑换过去，不回写默认值。
+LEGACY_MODEL_ALIASES = {
+    "deepseek-chat": "deepseek-flash",
+    "deepseek-reasoner": "deepseek-v4-pro",
+}
+
 DEFAULT_TASK = {"provider": "deepseek", "model": "deepseek-flash", "effort": "low"}
+
+
+def _migrate_models(data: dict) -> dict:
+    """把 deepseek 里已弃用的旧模型名换成现名（保序去重）。
+
+    只在 deepseek 这一格动：`custom` 是用户自己填的地址，模型名不该被我们猜着改。
+    """
+    llm = data.get("llm") or {}
+    conf = (llm.get("providers") or {}).get("deepseek")
+    if isinstance(conf, dict):
+        models = conf.get("models")
+        if isinstance(models, list):
+            swapped = [LEGACY_MODEL_ALIASES.get(m, m) for m in models]
+            seen: set = set()
+            conf["models"] = [m for m in swapped if not (m in seen or seen.add(m))]
+    for task in (llm.get("tasks") or {}).values():
+        if isinstance(task, dict):
+            task["model"] = LEGACY_MODEL_ALIASES.get(task.get("model"), task.get("model"))
+    return data
 
 
 def defaults() -> dict:
@@ -91,7 +120,8 @@ def _seed_from_env() -> dict:
     if (cfg.llm_base_url or "").strip():
         deepseek["base_url"] = cfg.llm_base_url.strip().rstrip("/")
     if (cfg.llm_model or "").strip():
-        model = cfg.llm_model.strip()
+        # 老 .env 里可能还写着 deepseek-chat / deepseek-reasoner：换成现名再进列表
+        model = LEGACY_MODEL_ALIASES.get(cfg.llm_model.strip(), cfg.llm_model.strip())
         if model not in deepseek["models"]:
             deepseek["models"] = [model] + deepseek["models"]
         for task in data["llm"]["tasks"].values():
@@ -132,20 +162,20 @@ def _read_file(p: Path) -> dict:
     try:
         raw = p.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return _seed_from_env()
+        return _migrate_models(_seed_from_env())
     except OSError as exc:
         log.warning("读 settings.json 失败（%s），改用默认值", type(exc).__name__)
-        return defaults()
+        return _migrate_models(defaults())
     if not raw.strip():
-        return defaults()
+        return _migrate_models(defaults())
     try:
         loaded = json.loads(raw)
     except ValueError:
         loaded = None
     if not isinstance(loaded, dict):
         _quarantine(p)
-        return defaults()
-    return _deep_merge(defaults(), loaded)
+        return _migrate_models(defaults())
+    return _migrate_models(_deep_merge(defaults(), loaded))
 
 
 def _quarantine(p: Path) -> None:

@@ -142,9 +142,8 @@ function tooltip(cell) {
         </div>
       </div>
 
-      <footer class="heat-foot">
-        <span v-if="empty" class="heat-note">还没有记录。答一次题，或把一篇整理好，这里就会亮一格。</span>
-        <span v-else class="heat-note">颜色越深，那天作答或整理得越多</span>
+      <footer v-if="empty" class="heat-foot">
+        <span class="heat-note">还没有记录。答一次题，或把一篇整理好，这里就会亮一格。</span>
       </footer>
     </template>
   </section>

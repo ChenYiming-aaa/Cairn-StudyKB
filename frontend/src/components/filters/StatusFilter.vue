@@ -58,7 +58,9 @@ function pick(key) {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 0 var(--space-1) var(--space-2);
+  /* 左右 4 → 0：外层 .side-scroll 已是 16，这里再缩 4 会让状态行比上面的
+     工作区行靠右 4px（2026-12-04）。行自己的 8px 内边距保留，文字落在 24。 */
+  padding: 0 0 var(--space-2);
   border-bottom: 1px solid var(--c-border);
 }
 

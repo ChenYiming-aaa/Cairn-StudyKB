@@ -394,10 +394,11 @@ def main() -> int:
             side = "aside[aria-label='知识库导航']"
 
             def make_ws(name: str) -> None:
+                # 2026-12-04：新建从「左栏一行输入框」改成模态窗口（WorkspaceDialog）
                 page.locator(f"{side} .ws").get_by_role("button", name="新建工作区").click()
-                box_ = page.locator(f"{side} .ws .editor input")
-                box_.fill(name)
-                box_.press("Enter")
+                dlg = page.get_by_role("dialog", name="新建工作区")
+                dlg.locator("input[aria-label='工作区名字']").fill(name)
+                dlg.get_by_role("button", name="建好", exact=True).click()
                 page.wait_for_timeout(600)
 
             def ws_row(name: str):
@@ -445,25 +446,29 @@ def main() -> int:
                   int(page.locator(f"{side} .ws-row").first.locator(".count").inner_text()) == 3,
                   page.locator(f"{side} .ws-row").first.locator(".count").inner_text())
 
-            # 删一个：内容回到「未归类」，内容本身不删
+            # 改名：行内只留「编辑」，名字/颜色/删除都在窗口里（2026-12-04）
             answered = []
             dlg = lambda d: (answered.append(d.message), d.accept())  # noqa: E731
             page.on("dialog", dlg)
             ws_row("数据结构").hover()
-            page.get_by_role("button", name="重命名 数据结构").click()
+            page.get_by_role("button", name="编辑 数据结构").click()
             page.wait_for_timeout(200)
-            # 改名时这一行换成输入框，名字不再以文本存在 —— 不能再用 has_text 找它
-            rename_box = page.locator(f"{side} .ws-row input")
+            edit_dlg = page.get_by_role("dialog", name="编辑工作区")
+            rename_box = edit_dlg.locator("input[aria-label='工作区名字']")
             rename_box.fill("数据结构（改）")
-            rename_box.press("Enter")
+            edit_dlg.get_by_role("button", name="保存", exact=True).click()
             page.wait_for_timeout(600)
             api_ws = get_json(base, "api/workspaces")
             check("改名后接口与左栏同步",
                   "数据结构（改）" in [w["name"] for w in api_ws["items"]]
                   and ws_row("数据结构（改）").count() == 1, str(api_ws["items"]))
 
+            # 删除也在编辑窗口里：内容回到「未归类」，内容本身不删
             ws_row("英语二").hover()
-            page.get_by_role("button", name="删除 英语二").click()
+            page.get_by_role("button", name="编辑 英语二").click()
+            page.wait_for_timeout(200)
+            page.get_by_role("dialog", name="编辑工作区").get_by_role(
+                "button", name="删除这个工作区", exact=True).click()
             page.wait_for_timeout(700)
             api_ws = get_json(base, "api/workspaces")
             after_total = get_json(base, "api/knowledge")["total"]
@@ -761,11 +766,12 @@ def main() -> int:
             # 页签右端带计数（v0.5），inner_text 会变成「摘要与要点\n2」：取首行即页签名
             labels = [t.strip().splitlines()[0] for t in page.locator(".detail .tabs .tab").all_inner_texts()]
             check("普通资料仍有「整理笔记」页签", "整理笔记" in labels, str(labels))
-            # 2026-11-17：导图与笔记同源，从一级页签降为笔记页里的折叠块。
-            # 断言两条一起看：页签里没有它，折叠块在（只删不加 = 导图没了）。
-            check("普通资料的一级页签里没有「思维导图」", "思维导图" not in labels, str(labels))
-            check("导图折叠块在「整理笔记」页签里",
-                  page.locator(".pane-note .mindmap-fold > summary").count() == 1)
+            # 2026-12-04：导图从「整理笔记」里的折叠块改回一级页签。
+            # 原因：两块同屏抢高度，笔记编辑器只剩几行、导图被挤成窄缝。
+            # 断言两条一起看：页签里有它，笔记页签里没有折叠块（只删不加 = 导图没了）。
+            check("普通资料有「思维导图」页签", "思维导图" in labels, str(labels))
+            check("笔记页签里不再塞折叠导图",
+                  page.locator(".pane-note .mindmap-fold").count() == 0)
 
             # 页签名是「摘要与要点」、正文标题原来叫「关键点」：同一个东西两个词，2026-11-15 统一。
             # 这条断言同时挡住回退（改回关键点会红）。
@@ -912,9 +918,8 @@ def main() -> int:
             page.wait_for_selector(".list-body .row")
             page.locator(".list-body").get_by_text("费曼技巧：用输出倒逼输入").click()
             page.wait_for_timeout(500)
-            # 2026-11-17：导图从一级页签降成「整理笔记」里的折叠块，先进笔记页签再展开
-            page.get_by_role("tab", name="整理笔记").click()
-            page.locator(".mindmap-fold > summary").click()
+            # 2026-12-04：导图回到一级页签，直接点进去即可
+            page.get_by_role("tab", name="思维导图").click()
             page.wait_for_timeout(700)
             mm_src = page.locator(".mindmap-img").get_attribute("src") or ""
             check("导图请求带上主题 id 与明暗",
@@ -989,8 +994,7 @@ def main() -> int:
                 page.wait_for_timeout(600)
                 page.screenshot(path=str(shots / "02-item-detail.png"))
 
-                page.get_by_role("tab", name="整理笔记").click()
-                page.locator(".mindmap-fold > summary").click()
+                page.get_by_role("tab", name="思维导图").click()
                 page.wait_for_timeout(900)
                 page.screenshot(path=str(shots / "03-mindmap.png"))
 

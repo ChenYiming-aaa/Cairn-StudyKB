@@ -21,16 +21,22 @@ const providerIds = computed(() => Object.keys(providers.value))
 const AGENT_NAMES = { organizer: '整理', asker: '问答', quizzer: '出题', grader: '批改' }
 const EFFORT_NAMES = { none: '关', low: '低', medium: '中', high: '高' }
 
-/** 「现在到底用什么」——用户改完最想确认的就是这一行 */
+/** 「现在到底用什么」——用户改完最想确认的就是这一行。
+ *  2026-12-04：原来四个 chip 横排成一行「整理 · DeepSeek · deepseek-flash · 思考中」，
+ *  挤在一起且「思考中」看不出是「思考强度：中」。改成一条一行、三个字段对齐的小表。 */
 const summary = computed(() =>
-  Object.entries(tasks.value).map(([agent, task]) => ({
-    agent: AGENT_NAMES[agent] || agent,
-    label: providers.value[task.provider]?.label || task.provider,
-    model: task.model || '默认',
-    effort: providers.value[task.provider]?.supports_effort
-      ? EFFORT_NAMES[task.effort] || task.effort
-      : '不支持',
-  }))
+  Object.entries(tasks.value).map(([agent, task]) => {
+    const conf = providers.value[task.provider] || {}
+    const effort = EFFORT_NAMES[task.effort] || task.effort
+    return {
+      agent: AGENT_NAMES[agent] || agent,
+      provider: conf.label || task.provider,
+      model: task.model || conf.models?.[0] || '默认',
+      effortText: conf.supports_effort
+        ? (task.effort === 'none' ? '不思考' : `思考 ${effort}`)
+        : '不支持思考',
+    }
+  })
 )
 
 function onBaseUrl(pid, value) {
@@ -61,12 +67,22 @@ onMounted(() => load())
     <p v-else-if="error" class="state bad">{{ error }}</p>
 
     <template v-else-if="settings">
-      <div class="now">
-        <span class="now-title">当前生效</span>
-        <span v-for="item in summary" :key="item.agent" class="now-chip">
-          {{ item.agent }} · {{ item.label }} · {{ item.model }} · 思考{{ item.effort }}
-        </span>
-      </div>
+      <section class="now" aria-label="当前生效的模型">
+        <header class="now-head">
+          <span class="now-title">当前生效</span>
+        </header>
+        <ul class="now-list">
+          <li v-for="item in summary" :key="item.agent" class="now-item">
+            <span class="now-agent">{{ item.agent }}</span>
+            <span class="now-model">
+              <span class="now-provider">{{ item.provider }}</span>
+              <span class="now-sep" aria-hidden="true">·</span>
+              <span class="now-name">{{ item.model }}</span>
+            </span>
+            <span class="now-eff">{{ item.effortText }}</span>
+          </li>
+        </ul>
+      </section>
 
       <div class="cards">
         <ProviderForm
@@ -91,7 +107,7 @@ onMounted(() => load())
 .tab {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 .state {
@@ -105,33 +121,86 @@ onMounted(() => load())
 }
 
 .now {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--c-primary-border);
+  border-radius: var(--radius-md);
   background: var(--c-primary-soft);
-  font-size: var(--fs-xs);
+}
+
+.now-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 .now-title {
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--c-primary-ink);
-  margin-right: var(--space-1);
 }
 
-.now-chip {
-  padding: 1px 6px;
-  border-radius: 999px;
+/* 一条任务一行：任务名 / 服务·模型 / 思考强度。宽屏排两列，窄窗一列。 */
+.now-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.now-item {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   background: var(--c-bg-1);
+  font-size: var(--fs-xs);
+}
+
+.now-agent {
+  font-weight: 600;
+  color: var(--c-text-1);
+}
+
+.now-model {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.now-provider {
   color: var(--c-text-2);
+}
+
+.now-sep {
+  color: var(--c-text-3);
+}
+
+.now-name {
+  color: var(--c-text-1);
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-eff {
+  color: var(--c-text-3);
+  white-space: nowrap;
 }
 
 .cards {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .section {

@@ -353,6 +353,8 @@ def light_tokens(tid: str) -> dict:
         "scrollbar": mix(bg2, palette["fg"], 0.10),
         "scrollbar-hover": mix(bg2, palette["fg"], 0.16),
         "skeleton": mix(bg2, bg1, 0.55),
+        # 工作区识别色：浅色下用原值（都是中等明度，8px 圆点在浅底上看得清）
+        **{f"ws-{i}": c for i, c in enumerate(WS_COLORS, 1)},
     }
 
 
@@ -415,6 +417,8 @@ def dark_tokens(tid: str) -> dict:
         "scrollbar": mix(bg2, "#FFFFFF", 0.12),
         "scrollbar-hover": mix(bg2, "#FFFFFF", 0.20),
         "skeleton": mix(bg2, "#FFFFFF", 0.08),
+        # 深色下每格提亮 22%：原值直接放深底上，墨蓝与赭石会糊成两块暗斑
+        **{f"ws-{i}": mix(c, "#FFFFFF", 0.22) for i, c in enumerate(WS_COLORS, 1)},
     }
 
 
@@ -428,6 +432,21 @@ TOKEN_ORDER = (
     "text-1", "text-2", "text-3",
     "bg-0", "bg-1", "bg-2",
     "border", "page", "mark", "scrollbar", "scrollbar-hover", "skeleton",
+    "ws-1", "ws-2", "ws-3", "ws-4", "ws-5", "ws-6", "ws-7",
+)
+
+# 工作区的识别色（2026-12-04）。**不跟主题走**：这七种是「哪一格」的名字，
+# 换一套配色就认不出自己那个工作区了。只在深色下整体提亮一点，免得糊在深底上。
+# 放在 tokens 里的原因不是「好维护」，是 m6 那条「组件里不许写死颜色」——
+# 例外一旦开在组件里，下一个人就会拿它当先例去写白底。
+WS_COLORS = (
+    "#3F6F5F",  # 苔绿
+    "#4A6D8C",  # 墨蓝
+    "#A9714B",  # 赭石
+    "#7D6B8A",  # 紫灰
+    "#A5503F",  # 朱砂
+    "#4E7D5E",  # 松绿
+    "#8A7B3F",  # 橄榄
 )
 TOKEN_NOTE = {
     "primary-soft": "选中态底色",
@@ -442,6 +461,13 @@ TOKEN_NOTE = {
     "mark": "搜索命中高亮",
     "scrollbar": "滚动条滑块",
     "skeleton": "骨架屏渐变中间色",
+    "ws-1": "工作区识别色·苔绿（不跟主题）",
+    "ws-2": "工作区识别色·墨蓝（不跟主题）",
+    "ws-3": "工作区识别色·赭石（不跟主题）",
+    "ws-4": "工作区识别色·紫灰（不跟主题）",
+    "ws-5": "工作区识别色·朱砂（不跟主题）",
+    "ws-6": "工作区识别色·松绿（不跟主题）",
+    "ws-7": "工作区识别色·橄榄（不跟主题）",
 }
 
 HEADER = '''/* Cairn design tokens。

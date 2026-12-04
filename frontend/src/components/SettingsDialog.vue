@@ -115,8 +115,10 @@ onBeforeUnmount(() => {
 }
 
 .settings {
-  width: min(880px, 100vw - 2 * var(--space-6));
-  height: min(620px, 100vh - 2 * var(--space-6));
+  /* 2026-12-04：模型卡多了「模型能力清单」，880 宽的正文列每行只能放两个字就换行；
+     放宽到 960，高度给到 680。两者都留了 48px 的窗口余量，小窗时自动收。 */
+  width: min(960px, 100vw - 2 * var(--space-6));
+  height: min(680px, 100vh - 2 * var(--space-6));
   margin: auto;
   overflow: hidden;
   border: 1px solid var(--c-border);

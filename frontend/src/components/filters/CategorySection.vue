@@ -89,8 +89,11 @@ function hiddenTags(cat) {
       :aria-expanded="open"
       @click="open = !open"
     >
-      <span class="caret" aria-hidden="true">{{ open ? '▾' : '▸' }}</span>
       <span class="section-title">分类</span>
+      <!-- 折角箭头挪到标题右边（2026-12-04）：放左边要占 12px + 4px 间距，
+           标题文字就被顶到 36px，比「工作区」标题（24）深一档 ——
+           两个同一层级的分组名，字头却不在一条竖线上。 -->
+      <span class="caret" aria-hidden="true">{{ open ? '▾' : '▸' }}</span>
     </button>
 
     <div v-show="open" class="section-body">

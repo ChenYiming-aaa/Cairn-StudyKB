@@ -129,7 +129,9 @@ onBeforeUnmount(() => {
 <template>
   <div class="editor">
     <div class="editor-bar">
-      <div class="modes">
+      <!-- 编辑 / 预览 / 分屏：一个分段控件，不用三颗独立按钮 —— 它们互斥，
+           三颗按钮并排读起来像三个动作 -->
+      <div class="modes" role="group" aria-label="编辑模式">
         <button
           v-for="item in [
             { key: 'edit', label: '编辑' },
@@ -138,8 +140,9 @@ onBeforeUnmount(() => {
           ]"
           :key="item.key"
           type="button"
-          class="btn btn-sm"
-          :class="mode === item.key ? 'btn-primary' : 'btn-ghost'"
+          class="mode-btn"
+          :class="{ on: mode === item.key }"
+          :aria-pressed="mode === item.key"
           @click="mode = item.key"
         >
           {{ item.label }}
@@ -147,28 +150,46 @@ onBeforeUnmount(() => {
       </div>
 
       <span class="words">{{ words }} 字</span>
-      <span v-if="restored" class="restored">
-        恢复了一份没保存的草稿
-        <button class="btn btn-ghost btn-sm" type="button" @click="discard">放弃改动</button>
-      </span>
-      <span v-if="dirty" class="dirty">已修改 •</span>
-      <button class="btn btn-sm btn-primary" type="button" :disabled="!dirty || saving" @click="save">
+      <span v-if="dirty" class="dirty">已修改 · 还没保存</span>
+      <button
+        class="btn btn-sm btn-primary save"
+        type="button"
+        :disabled="!dirty || saving"
+        @click="save"
+      >
         {{ saving ? '保存中…' : '保存笔记' }}
       </button>
     </div>
 
+    <!-- 恢复草稿单独一行：它带着「放弃改动」这个动作，挤在工具条里会被保存按钮压住 -->
+    <p v-if="restored" class="restored">
+      恢复了一份没保存的草稿。
+      <button class="btn btn-ghost btn-sm" type="button" @click="discard">放弃改动，回到已保存的版本</button>
+    </p>
+
     <div class="editor-body" :class="mode">
-      <textarea
-        v-show="mode !== 'preview'"
-        v-model="draft"
-        class="textarea pane"
-        spellcheck="false"
-        placeholder="# 一级标题&#10;&#10;## 小节&#10;- 要点"
-      />
-      <div v-show="mode !== 'edit'" class="preview pane">
-        <div v-if="html" class="prose" v-html="html" />
-        <p v-else class="preview-empty">左侧写 Markdown，这里实时预览</p>
-      </div>
+      <section v-show="mode !== 'preview'" class="col">
+        <header class="col-head">
+          <span>Markdown</span>
+        </header>
+        <textarea
+          v-model="draft"
+          class="textarea"
+          spellcheck="false"
+          placeholder="# 一级标题&#10;&#10;## 小节&#10;- 要点"
+          aria-label="笔记正文"
+        />
+      </section>
+
+      <section v-show="mode !== 'edit'" class="col">
+        <header class="col-head">
+          <span>预览</span>
+        </header>
+        <div class="preview">
+          <div v-if="html" class="prose" v-html="html" />
+          <p v-else class="preview-empty">左侧写 Markdown，这里实时预览</p>
+        </div>
+      </section>
     </div>
   </div>
 </template>
@@ -183,24 +204,56 @@ onBeforeUnmount(() => {
 
 .editor-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-3);
   padding: var(--space-2) 0 var(--space-3);
   border-bottom: 1px solid var(--c-border);
 }
 
 .modes {
   display: flex;
-  gap: var(--space-1);
+  gap: 2px;
   padding: 2px;
   border-radius: var(--radius-sm);
   background: var(--c-bg-2);
+}
+
+.mode-btn {
+  padding: 4px var(--space-3);
+  border: none;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--c-text-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.mode-btn:hover {
+  color: var(--c-text-1);
+}
+
+.mode-btn.on {
+  background: var(--c-surface-1);
+  color: var(--c-text-1);
+  font-weight: 600;
+  box-shadow: var(--elev-1);
+}
+
+.mode-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .words {
   margin-left: auto;
   font-size: var(--fs-xs);
   color: var(--c-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .dirty {
@@ -208,19 +261,28 @@ onBeforeUnmount(() => {
   color: var(--c-warning-ink);
 }
 
+.save {
+  margin-left: var(--space-1);
+}
+
 .restored {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
-  font-size: var(--fs-xs);
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--c-warning-soft);
   color: var(--c-warning-ink);
+  font-size: var(--fs-xs);
 }
 
 .editor-body {
   flex: 1;
   min-height: 0;
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding-top: var(--space-3);
 }
 
@@ -233,22 +295,47 @@ onBeforeUnmount(() => {
   grid-template-columns: 1fr 1fr;
 }
 
-.pane {
+/* 详情栏在窄窗里只剩一半宽，再分两栏每边不到 200px：直接叠成一栏 */
+@media (max-width: 1100px) {
+  .editor-body.split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  height: 100%;
-  overflow-y: auto;
+  min-width: 0;
+}
+
+.col-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--c-text-2);
 }
 
 .textarea {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  padding: var(--space-3) var(--space-4);
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
-  line-height: 1.7;
-  background: var(--c-bg-0);
+  line-height: 1.8;
+  background: var(--c-bg-1);
   resize: none;
 }
 
 .preview {
-  padding: var(--space-4);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--c-border);
   border-radius: var(--radius-sm);
   background: var(--c-bg-1);

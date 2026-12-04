@@ -45,7 +45,6 @@ watch(src, () => {
 
 <template>
   <div class="mindmap-pane">
-    <p class="mindmap-hint">按笔记的标题层级画，改完笔记保存就更新</p>
     <div class="mindmap-box" :class="{ loading: state === 'loading' }">
       <img
         :src="src"
@@ -68,12 +67,6 @@ watch(src, () => {
   height: 100%;
   overflow: auto;
   padding-top: var(--space-3);
-}
-
-.mindmap-hint {
-  margin: 0 0 var(--space-3);
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
 }
 
 .mindmap-box {

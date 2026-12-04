@@ -2,90 +2,59 @@
 /**
  * 工作区一行（T9.9 从 WorkspaceBar 拆出来）。
  *
- * 一行只有三种形态：**普通**（点它筛选）、**改名中**（输入框 + 保存）、**固定项**
- * （「全部」「未归类」没有 `row.ws`，所以不显示改名/删除）。
+ * 两种形态：**普通**（点它筛选）、**固定项**（「全部工作区」「未归类」没有 `row.ws`，
+ * 所以不显示编辑入口）。
  *
- * 改名输入框由本组件自己持有草稿：草稿是「正在编辑的东西」，留在父组件会让父组件
- * 同时管两个草稿（新建的与改名的），很容易串。
+ * 2026-12-04：行内不再就地改名 —— 232px 宽的栏里放输入框 + 保存按钮，名字一长就看不全，
+ * 颜色也没地方放。现在这一行只负责「显示 + 筛选」，改名/改色/删除都进 WorkspaceDialog。
  */
-import { nextTick, ref, watch } from 'vue'
+import { computed } from 'vue'
 
 const props = defineProps({
   // { key, name, count, ws? }：`ws` 存在才是用户建的工作区
   row: { type: Object, required: true },
   active: { type: Boolean, default: false },
-  editing: { type: Boolean, default: false },
 })
-const emit = defineEmits(['select', 'rename', 'remove', 'save', 'cancel'])
+const emit = defineEmits(['select', 'edit'])
 
-const draft = ref(props.row.name)
-const inputRef = ref(null)
-
-watch(
-  () => props.editing,
-  async (on) => {
-    if (!on) return
-    draft.value = props.row.name
-    await nextTick()
-    inputRef.value?.focus?.()
-    inputRef.value?.select?.()
-  },
-  { immediate: true }
-)
-
-function save() {
-  const name = draft.value.trim()
-  if (name) emit('save', name)
-}
+// 没设颜色的工作区留一个 8px 的透明位，让所有名字从同一条线开始。
+// 存的是令牌名（`ws-3`），这里翻成 `var(--c-ws-3)`；万一拿到的是老格式就直接用。
+const dot = computed(() => {
+  const raw = String(props.row.ws?.color || '').trim()
+  if (!raw) return ''
+  return /^ws-[1-7]$/.test(raw) ? `var(--c-${raw})` : raw
+})
 </script>
 
 <template>
   <li class="ws-row">
-    <div v-if="editing" class="editor">
-      <input
-        ref="inputRef"
-        v-model="draft"
-        class="input input-sm"
-        maxlength="20"
-        aria-label="工作区名字"
-        @keydown.enter="save"
-        @keydown.esc="emit('cancel')"
+    <button
+      type="button"
+      class="node"
+      :class="{ on: active && row.key !== '', current: active && row.key === '' }"
+      :aria-label="`工作区 ${row.name}`"
+      @click="emit('select', row.key)"
+    >
+      <span
+        v-if="row.ws"
+        class="dot"
+        :class="{ empty: !dot }"
+        :style="dot ? { background: dot } : null"
+        aria-hidden="true"
       />
-      <button class="btn btn-sm" type="button" @click="save">保存</button>
-    </div>
-
-    <template v-else>
-      <button
-        type="button"
-        class="node"
-        :class="{ on: active && row.key !== '', current: active && row.key === '' }"
-        :aria-label="`工作区 ${row.name}`"
-        @click="emit('select', row.key)"
-      >
-        <span class="label">{{ row.name }}</span>
-        <span class="count">{{ row.count }}</span>
-      </button>
-      <div v-if="row.ws" class="acts">
-        <button
-          class="act"
-          type="button"
-          :aria-label="`重命名 ${row.ws.name}`"
-          title="重命名"
-          @click="emit('rename', row.ws)"
-        >
-          ✎
-        </button>
-        <button
-          class="act act-del"
-          type="button"
-          :aria-label="`删除 ${row.ws.name}`"
-          title="删除工作区"
-          @click="emit('remove', row.ws)"
-        >
-          ×
-        </button>
-      </div>
-    </template>
+      <span class="label">{{ row.name }}</span>
+      <span class="count">{{ row.count }}</span>
+    </button>
+    <button
+      v-if="row.ws"
+      class="act"
+      type="button"
+      :aria-label="`编辑 ${row.ws.name}`"
+      title="编辑工作区"
+      @click="emit('edit', row.ws)"
+    >
+      ✎
+    </button>
   </li>
 </template>
 
@@ -130,6 +99,19 @@ function save() {
   font-weight: 600;
 }
 
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* 没颜色：保留占位，画成一圈淡描边，避免整行文字左右跳动 */
+.dot.empty {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--c-line-strong);
+}
+
 .label {
   flex: 1;
   min-width: 0;
@@ -148,20 +130,11 @@ function save() {
   color: var(--c-primary-ink);
 }
 
-/* 改名 / 删除只在悬停或键盘落到这一行时露出：常驻两个小图标会让左栏像工具栏 */
-.acts {
-  display: flex;
-  gap: 1px;
-  opacity: 0;
-}
-
-.ws-row:hover .acts,
-.ws-row:focus-within .acts {
-  opacity: 1;
-}
-
+/* 编辑只在悬停或键盘落到这一行时露出：常驻图标会让左栏像工具栏 */
 .act {
-  width: 20px;
+  width: 22px;
+  height: 22px;
+  flex: none;
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
@@ -169,6 +142,12 @@ function save() {
   color: var(--c-text-3);
   font-size: var(--fs-xs);
   line-height: 1;
+  opacity: 0;
+}
+
+.ws-row:hover .act,
+.ws-row:focus-within .act {
+  opacity: 1;
 }
 
 .act:hover {
@@ -176,22 +155,8 @@ function save() {
   color: var(--c-text-1);
 }
 
-.act-del:hover {
-  color: var(--c-danger);
-}
-
-.editor {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  width: 100%;
-}
-
-.input-sm {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-sm);
-  padding: var(--space-1) var(--space-2);
+.act:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 </style>

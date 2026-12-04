@@ -36,8 +36,9 @@ function pick(name) {
 <template>
   <section class="section">
     <button type="button" class="section-head" :aria-expanded="open" @click="open = !open">
-      <span class="caret" aria-hidden="true">{{ open ? '▾' : '▸' }}</span>
       <span class="section-title">常用标签</span>
+      <!-- 与「分类」一样把折角箭头放右边，三个分组标题字头才对齐到 24px -->
+      <span class="caret" aria-hidden="true">{{ open ? '▾' : '▸' }}</span>
     </button>
 
     <div v-show="open" class="section-body">

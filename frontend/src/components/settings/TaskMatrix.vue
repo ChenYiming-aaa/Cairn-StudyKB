@@ -119,8 +119,6 @@ function changeProvider(agent, pid) {
         </button>
       </div>
     </div>
-
-    <p class="foot">改完下一次调用就生效</p>
   </div>
 </template>
 
@@ -204,11 +202,5 @@ function changeProvider(agent, pid) {
 
 .seg-btn:disabled {
   cursor: not-allowed;
-}
-
-.foot {
-  margin: var(--space-2) 0 0;
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
 }
 </style>

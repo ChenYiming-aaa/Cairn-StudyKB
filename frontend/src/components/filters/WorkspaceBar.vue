@@ -11,11 +11,13 @@
  *
  * 计数一律用后端给的 `item_count` / `none_count`，前端不自己数 —— 列表只加载 50 条，
  * 自己数会偏低（M1 的已知限制，后来改由 SQL 聚合）。
+ *
+ * 2026-12-04：新建与改名从「左栏里的一行输入框」搬到 `WorkspaceDialog`。
+ * 左栏只留一行摘要（名字 + 计数 + 颜色点），编辑动作在 232px 宽的栏里根本铺不开。
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 
-import { api, friendlyMessage } from '../../api/client'
-import { useToast } from '../../composables/useToast'
+import WorkspaceDialog from './WorkspaceDialog.vue'
 import WorkspaceRow from './WorkspaceRow.vue'
 
 const props = defineProps({
@@ -28,13 +30,9 @@ const props = defineProps({
 })
 const emit = defineEmits(['select', 'changed'])
 
-const toast = useToast()
-const NAME_MAX = 20
-
-const draft = ref('')
-const editingId = ref(null)      // 正在改名的工作区 id；-1 = 正在新建
-const busy = ref(false)
-const newRef = ref(null)
+const dialogOpen = ref(false)
+// 打开时正在编辑的那一格；null = 新建
+const editing = ref(null)
 
 const rows = computed(() => [
   // 「全部工作区」不是啰嗦：状态段第一行也叫「全部内容」，两者都在左栏、都叫「全部」，
@@ -45,69 +43,38 @@ const rows = computed(() => [
 ])
 
 function pick(key) {
-  if (editingId.value !== null) return
   emit('select', key)
 }
 
-async function startNew() {
-  editingId.value = -1
-  draft.value = ''
-  await nextTick()
-  newRef.value?.focus?.()
+function startNew() {
+  editing.value = null
+  dialogOpen.value = true
 }
 
-function cancel() {
-  editingId.value = null
-  draft.value = ''
+function startEdit(ws) {
+  editing.value = ws
+  dialogOpen.value = true
 }
 
-async function create() {
-  const name = draft.value.trim()
-  if (!name || busy.value) return
-  if (name.length > NAME_MAX) {
-    toast.error(`名字最多 ${NAME_MAX} 个字`)
-    return
-  }
-  busy.value = true
-  try {
-    const created = await api.createWorkspace({ name })
-    cancel()
-    emit('changed')
-    emit('select', created.id)     // 新建完直接切进去，省一次点击
-    toast.ok(`建好了「${created.name}」`)
-  } catch (err) {
-    toast.error(friendlyMessage(err))
-  } finally {
-    busy.value = false
-  }
+function closeDialog() {
+  dialogOpen.value = false
 }
 
-async function saveName(name) {
-  if (busy.value || editingId.value === null) return
-  busy.value = true
-  try {
-    await api.patchWorkspace(editingId.value, { name })
-    cancel()
-    emit('changed')
-  } catch (err) {
-    toast.error(friendlyMessage(err))
-  } finally {
-    busy.value = false
-  }
+function onSaved(saved) {
+  const creating = !editing.value
+  dialogOpen.value = false
+  editing.value = null
+  emit('changed')
+  // 新建完直接切进去，省一次点击；改名不抢当前筛选
+  if (creating && saved?.id) emit('select', saved.id)
 }
 
-async function remove(ws) {
-  const inside = ws.item_count > 0 ? `里面的 ${ws.item_count} 条内容会回到「未归类」，` : ''
-  if (!window.confirm(`删除工作区「${ws.name}」？${inside}内容本身不会被删掉。`)) return
-  try {
-    await api.deleteWorkspace(ws.id)
-    // 正在看的就是被删的那个 → 回到「全部」，否则列表会停在一条空结果上
-    if (props.active === ws.id) emit('select', '')
-    emit('changed')
-    toast.ok('工作区已删除，内容都还在')
-  } catch (err) {
-    toast.error(friendlyMessage(err))
-  }
+function onRemoved(id) {
+  dialogOpen.value = false
+  editing.value = null
+  // 正在看的就是被删的那个 → 回到「全部」，否则列表会停在一条空结果上
+  if (props.active === id) emit('select', '')
+  emit('changed')
 }
 </script>
 
@@ -116,22 +83,8 @@ async function remove(ws) {
     <div class="ws-head">
       <span class="ws-title">工作区</span>
       <button class="add" type="button" aria-label="新建工作区" title="新建工作区" @click="startNew">
-        ＋
+        <span aria-hidden="true">＋</span>
       </button>
-    </div>
-
-    <div v-if="editingId === -1" class="editor">
-      <input
-        ref="newRef"
-        v-model="draft"
-        class="input input-sm"
-        :maxlength="NAME_MAX"
-        placeholder="工作区名字"
-        aria-label="工作区名字"
-        @keydown.enter="create"
-        @keydown.esc="cancel"
-      />
-      <button class="btn btn-sm" type="button" :disabled="busy" @click="create">建好</button>
     </div>
 
     <ul class="ws-list">
@@ -140,24 +93,26 @@ async function remove(ws) {
         :key="row.key || 'all'"
         :row="row"
         :active="active === row.key"
-        :editing="editingId !== null && editingId === row.key"
         @select="pick"
-        @rename="editingId = $event.id"
-        @save="saveName"
-        @cancel="cancel"
-        @remove="remove"
+        @edit="startEdit"
       />
     </ul>
 
-    <p v-if="!workspaces.length" class="ws-hint">
-      建一个工作区，把「数据结构」「英语二」这类内容分开放。
-    </p>
+    <WorkspaceDialog
+      :open="dialogOpen"
+      :workspace="editing"
+      @close="closeDialog"
+      @saved="onSaved"
+      @removed="onRemoved"
+    />
   </section>
 </template>
 
 <style scoped>
 .ws {
-  padding: var(--space-2) var(--space-1) var(--space-2);
+  /* 左右不再留 8：外层 .side-scroll 已经给了 16，再叠一层会让工作区行（20）
+     比状态行（16）多缩进 4px，两段的选中底色错开一条缝（2026-12-04）。 */
+  padding: var(--space-2) 0 var(--space-3);
   border-bottom: 1px solid var(--c-border);
 }
 
@@ -176,8 +131,8 @@ async function remove(ws) {
 }
 
 .add {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
@@ -192,6 +147,11 @@ async function remove(ws) {
   color: var(--c-text-1);
 }
 
+.add:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .ws-list {
   list-style: none;
   margin: 0;
@@ -199,26 +159,5 @@ async function remove(ws) {
   display: flex;
   flex-direction: column;
   gap: 1px;
-}
-
-.editor {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-}
-
-.input-sm {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-sm);
-  padding: var(--space-1) var(--space-2);
-}
-
-.ws-hint {
-  margin: var(--space-2) var(--space-2) 0;
-  font-size: var(--fs-xs);
-  line-height: 1.7;
-  color: var(--c-text-3);
 }
 </style>

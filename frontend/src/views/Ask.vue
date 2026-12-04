@@ -636,9 +636,18 @@ watch(question, () => {
 }
 
 .ask-inner {
-  max-width: 860px;
+  /* 2026-12-04：内容列从 860 放宽到 920，上下留白从 24/32 加到 32/48。
+     原来标题、输入框、答案三块之间的距离一样紧，整页读起来像一张贴边的表单。 */
+  max-width: 920px;
   margin: 0 auto;
-  padding: var(--space-6) var(--space-6) var(--space-8);
+  padding: var(--space-8) var(--space-6) var(--space-12);
+}
+
+/* 窄窗（< 720）：内容列已经是整幅，留白收一档，但左右仍不小于 16px */
+@media (max-width: 720px) {
+  .ask-inner {
+    padding: var(--space-5) var(--space-4) var(--space-8);
+  }
 }
 
 .ask-head {
@@ -646,7 +655,7 @@ watch(question, () => {
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-6);
 }
 
 .tabs {
@@ -679,16 +688,20 @@ watch(question, () => {
 
 .ask-input {
   width: 100%;
-  padding: var(--space-3) var(--space-3) var(--space-8);
+  /* 输入框自己撑开一块可写的面积：上 16、下 40（给右下角按钮留位），行高 1.7。
+     原来是 12/12/32 + 默认行高，两行字的框看起来只有一条缝。 */
+  padding: var(--space-4) var(--space-4) var(--space-10);
   resize: vertical;
   font-family: var(--font-ui);
-  line-height: var(--lh-body);
+  font-size: var(--fs-md);
+  line-height: 1.7;
+  border-radius: var(--radius-md);
 }
 
 .ask-actions {
   position: absolute;
-  right: var(--space-2);
-  bottom: var(--space-2);
+  right: var(--space-3);
+  bottom: var(--space-3);
   display: flex;
   gap: var(--space-2);
 }
@@ -716,14 +729,14 @@ watch(question, () => {
 }
 
 .stats {
-  margin: var(--space-4) 0 var(--space-2);
+  margin: var(--space-6) 0 var(--space-3);
   font-size: var(--fs-xs);
   color: var(--c-text-3);
 }
 
 .answer {
   margin: var(--space-2) 0 0;
-  padding: var(--space-4);
+  padding: var(--space-5) var(--space-6);
   border: 1px solid var(--c-border);
   border-radius: var(--radius-md);
   background: var(--c-bg-1);
@@ -765,7 +778,7 @@ watch(question, () => {
 /* 区块标题（来源 / 问答历史）：与正文同号同色、只加粗一档。
    原先 13/400/text-2 —— 比它下面那段正文还淡，「来源」读起来像一条注释。 */
 .section-title {
-  margin: var(--space-6) 0 var(--space-2);
+  margin: var(--space-8) 0 var(--space-3);
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--c-text-1);
@@ -785,8 +798,8 @@ watch(question, () => {
 .hit {
   width: 100%;
   display: flex;
-  gap: var(--space-3);
-  padding: var(--space-3);
+  gap: var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--c-border);
   border-radius: var(--radius-sm);
   background: var(--c-bg-1);

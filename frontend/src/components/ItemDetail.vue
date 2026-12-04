@@ -49,11 +49,6 @@ const tab = ref('summary')
 const organizing = ref(false)
 /** 换内容时的进场过渡：时长读 --dur-enter，减少动效时归零（不是 1ms） */
 const swapTransition = motionTransition()
-// 笔记页签里的导图折叠块是否展开（2026-11-17 从一级页签降下来）
-const mindmapOpen = ref(false)
-function onMindmapToggle(event) {
-  mindmapOpen.value = Boolean(event?.target?.open)
-}
 // 问答点 [n] 跳过来时定位的那一段：{text, key}。key 每次跳转都变，
 // 目的是让 RawPane 即使跳的是同一段也能重新滚动一次。
 const focus = ref(null)
@@ -62,25 +57,20 @@ let stopPolling = null
 // T9.11：试卷不出笔记（整理只出卷面概览），所以「整理笔记」页签对它不给
 // —— 留着一个空编辑器，等于暗示「这里本该有笔记」
 //
-// 2026-11-17：导图从一级页签降为「整理笔记」里的折叠块。理由是同源——
-// 导图按 `structured_note` 的标题层级画，和笔记是**同一份内容的两种排版**，
-// 不产生新信息；给它一个和「原文」并列的页签，等于把「换一种画法」说成「另一种内容」。
-// 例外是试卷：试卷没有笔记页签，导图是它唯一的结构视图，留在页签上（见 `tabs`）。
+// 2026-12-04：导图从「整理笔记」里的折叠块**回到一级页签**（之前 2026-11-17 降下去过）。
+// 降下去的理由是「导图与笔记同源」，但落地后两块在同一个滚动容器里抢高度：
+// 笔记编辑器被压到只剩几行，导图又被挤成一条窄缝，两边都看不清。
+// 同源不等于同屏——它们是同一份内容的两种排版，各自需要整块高度。
 const TABS_ALL = [
   { key: 'summary', label: '摘要与要点' },
   { key: 'note', label: '整理笔记' },
   { key: 'raw', label: '原文' },
+  { key: 'mindmap', label: '思维导图' },
 ]
-const MINDMAP_TAB = { key: 'mindmap', label: '思维导图' }
-const tabs = computed(() => {
-  if (props.item?.kind !== 'exam') return TABS_ALL
-  // 试卷：去掉 note，把 mindmap 放在「原文」后面（与改动前的顺序一致）
-  return TABS_ALL.flatMap((entry) => {
-    if (entry.key === 'note') return []
-    if (entry.key === 'raw') return [entry, MINDMAP_TAB]
-    return [entry]
-  })
-})
+// 试卷没有笔记页签；导图是它唯一的结构视图，所以留着
+const tabs = computed(() =>
+  props.item?.kind === 'exam' ? TABS_ALL.filter((entry) => entry.key !== 'note') : TABS_ALL
+)
 
 const isPending = computed(() => props.item?.status !== 'ready')
 const busy = computed(() => organizing.value || props.item?.status === 'organizing')
@@ -611,27 +601,14 @@ onBeforeUnmount(() => {
 
         <div v-show="tab === 'note'" class="pane pane-note">
           <NoteEditor :key="item.id" :item-id="item.id" :note="item.structured_note || ''" @saved="onNoteSaved" />
-          <!-- 导图按笔记的标题层级画，是同一份内容的另一种排版。
-               折叠起来但留在同一屏：想「看结构」时不用换页签，找笔记时也不会被它抢走版面。
-               v-if 挂在 details 的开关上：没展开就不发导图请求（它是现场生成的 SVG）。 -->
-          <details class="mindmap-fold" @toggle="onMindmapToggle">
-            <summary class="mindmap-summary">看结构（思维导图）</summary>
-            <div v-if="mindmapOpen" class="mindmap-fold-body">
-              <MindmapPane
-                :item-id="item.id"
-                :updated-at="item.updated_at || ''"
-                :theme="theme"
-                :mode="resolvedMode"
-                @organize="organize"
-              />
-            </div>
-          </details>
         </div>
 
         <!-- T9.10：原文按原件格式分派（PDF 页图、Word 版式、PPT 大纲、图片对照）；
              active 传下去，页签没打开时不发任何取页请求 -->
         <RawPane v-show="tab === 'raw'" :item="item" :focus="focus" :active="tab === 'raw'" />
 
+        <!-- 导图按笔记的标题层级画：笔记改了，updated_at 变，图就重新取。
+             独立页签给它整块高度（2026-12-04 从折叠块改回来）。 -->
         <MindmapPane
           v-if="tab === 'mindmap'"
           :item-id="item.id"
@@ -651,8 +628,18 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  padding: var(--space-5) var(--space-8) 0;
+  /* 2026-12-04：左右从 32px 加到 40px。详情区是整个应用里最长的阅读面板，
+     标题、摘要、正文三块同起一条线，贴边会显得整块内容被窗口裁掉半截。
+     窄窗（<1000，列表浮层化）收回到 24px，把宽度让给正文。 */
+  padding: var(--space-6) var(--space-10) 0;
   background: var(--c-bg-0);
+}
+
+@media (max-width: 999px) {
+  .detail {
+    padding-left: var(--space-6);
+    padding-right: var(--space-6);
+  }
 }
 
 /* 页头 + 概览这一块是换内容时进场的那一层：不参与伸缩，高度按内容走 */
