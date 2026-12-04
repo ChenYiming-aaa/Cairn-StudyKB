@@ -13,8 +13,8 @@
 import { ref } from 'vue'
 
 import Badge from '../../ui/Badge.vue'
-import Button from '../../ui/Button.vue'
-import Dialog from '../../ui/Dialog.vue'
+import Button from '../../ui/SpringButton.vue'
+import Dialog from '../../ui/MorphDialog.vue'
 import Icon from '../../ui/Icon.vue'
 import Select from '../../ui/Select.vue'
 import TitleEditor from '../TitleEditor.vue'

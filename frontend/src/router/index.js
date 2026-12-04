@@ -17,6 +17,12 @@ const demoRoutes =
     ? [{ path: '/try', name: 'try', component: () => import('../views/Try.vue') }]
     : []
 
+// 动效组件预览页只在开发期注册（`npm run dev` 下访问 /#/motion-lab）。
+// 正式构建里 DEV 恒为 false，这条连同 MotionLab.vue 一起被摇掉 —— 预览页不该进用户的包。
+const labRoutes = import.meta.env.DEV
+  ? [{ path: '/motion-lab', name: 'motion-lab', component: () => import('../views/MotionLab.vue') }]
+  : []
+
 // hash 模式：M5 打包成 Electron 用 file:// 加载时不会 404（history 模式需要服务端兜底）
 export default createRouter({
   history: createWebHashHistory(),
@@ -33,6 +39,7 @@ export default createRouter({
     // 首次引导（T5.7）：不进主导航，靠顶栏的「环境」状态点与启动时的自动跳转进入
     { path: '/setup', name: 'setup', component: Setup },
     ...demoRoutes,
+    ...labRoutes,
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
