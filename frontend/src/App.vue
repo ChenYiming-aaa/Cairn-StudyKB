@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, friendlyMessage } from './api/client'
@@ -37,6 +37,9 @@ const { watchNow } = useComponentInstall()
 
 const backend = ref('checking')
 const toastStack = ref(null)
+// 顶栏导航的滑动指示条：量当前选中项的位置，切换时用 transform 滑过去
+const navRef = ref(null)
+const navRail = ref({ x: 0, width: 0, ready: false })
 // 「列表」折叠按钮只在有条目列表的页面出现（知识库），别的页面按它没意义
 const hasList = computed(() => route.path === '/')
 // 静态演示版（github.io）：数据是抓下来的 fixture，生成类操作会返回 DEMO_OFFLINE。
@@ -72,6 +75,27 @@ function onKeydown(event) {
   }
 }
 
+/**
+ * 量选中导航项的位置（相对 .nav），给滑动指示条用。
+ *
+ * 为什么不靠 CSS：五个 router-link 宽度不同，用 `::after` 只能让每项各长一条自己的线，
+ * 切换时是「这条消失、那条出现」，看着像跳。改成一条绝对定位的条子滑过去，
+ * 与详情页页签是同一个手感。内缩取该项的实际 padding，与原来的 `::after` 对齐。
+ */
+function measureNav() {
+  const el = navRef.value?.querySelector('.nav-item.on')
+  if (!el) {
+    navRail.value = { x: 0, width: 0, ready: false }
+    return
+  }
+  const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0
+  navRail.value = {
+    x: el.offsetLeft + pad,
+    width: Math.max(0, el.offsetWidth - pad * 2),
+    ready: true,
+  }
+}
+
 onMounted(async () => {
   try {
     await api.health()
@@ -102,12 +126,23 @@ onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
   // 窗口 < 1200 自动收左栏（用户自己动过就不再抢方向盘）
   uninstallResponsive = installResponsiveLayout()
+
+  // 指示条：首次渲染只定位、不播放；字体晚到会让导航项变宽，得再量一次
+  nextTick(measureNav)
+  window.addEventListener('resize', measureNav)
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    document.fonts.ready.then(measureNav).catch(() => {})
+  }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', measureNav)
   if (uninstallResponsive) uninstallResponsive()
 })
+
+// 切页时把指示条滑到新位置（等 DOM 的 .on 换过去再量）
+watch(() => route.path, () => nextTick(measureNav))
 
 // 采集/整理落库、切页之后都可能有新任务进来，这两种时机顺手对齐角标
 watch(refreshTick, refreshTasks)
@@ -169,12 +204,7 @@ function onOpen(itemId) {
         <span class="brand-name">Cairn</span>
       </div>
 
-      <!-- 左栏折叠（T7.0）：和左栏里的窄条按钮是同一个状态 -->
-      <RailToggle target="sidebar" />
-      <!-- 列表折叠（T7.2）：只在知识库页有意义；收起后列宽 0，这是它的恢复入口 -->
-      <RailToggle v-if="hasList" target="list" />
-
-      <nav class="nav" aria-label="主导航">
+      <nav ref="navRef" class="nav" aria-label="主导航">
         <router-link to="/" class="nav-item" exact-active-class="on">
           <Icon name="library" :size="16" />
           <span>知识库</span>
@@ -203,7 +233,28 @@ function onOpen(itemId) {
           <Icon name="play" :size="16" />
           <span>试用</span>
         </router-link>
+
+        <!-- 选中指示条：绝对定位的装饰层，位置由测量驱动，切换时滑过去 -->
+        <span
+          v-if="navRail.ready"
+          class="nav-rail"
+          aria-hidden="true"
+          :style="{ transform: `translateX(${navRail.x}px)`, width: `${navRail.width}px` }"
+        />
       </nav>
+
+      <!-- 布局开关（T7.0 / T7.2）：控制的是「这一页看哪几栏」，不是「去哪个页面」。
+           以前它们裸着夹在品牌和导航之间，两个无字图标既抢了品牌的位置，又像导航的
+           前两项。现在收到导航末尾、用一条竖线隔开：**导航的位置因此完全由品牌决定**，
+           切页时开关整组出现/消失也不会推动导航（它后面的空白 spacer 吸收掉）。
+           两栏都只在知识库页存在，别的页面不显示。 -->
+      <template v-if="hasList">
+        <span class="topbar-sep" aria-hidden="true" />
+        <div class="layout-tools">
+          <RailToggle target="sidebar" />
+          <RailToggle target="list" />
+        </div>
+      </template>
 
       <div class="topbar-spacer" />
 
@@ -219,12 +270,15 @@ function onOpen(itemId) {
         还差一步
       </button>
 
-      <!-- 右侧顺序固定（T7.4）：连接状态 · 任务 · 采集 · 齿轮
+      <!-- 右侧分两段（T7.4）：先「现在怎么样」——连接状态；再「能做什么」——
+           任务 · 采集 · 设置。中间一条竖线，状态不再混在按钮堆里。
            （「专注」计时器 2026-11-17 移除，见 docs/dev/功能价值审计-2026-11-17.md） -->
       <span class="conn" :class="backend" :title="backend === 'ok' ? '服务已连接' : '服务未连接'">
         <Icon name="signal" :size="16" />
         <span class="conn-text">{{ connText }}</span>
       </span>
+
+      <span class="topbar-sep" aria-hidden="true" />
 
       <!-- 任务（T7.4）：从导航挪过来，角标是未完成数量；仪表盘入口在知识库的「今日」条 -->
       <button
@@ -342,17 +396,33 @@ function onOpen(itemId) {
 
 /* ── 导航 ── */
 .nav {
+  position: relative;
   display: flex;
   align-items: stretch;
   gap: var(--space-1);
-  margin-left: var(--space-4);
   align-self: stretch;
   flex: none;
   white-space: nowrap;
 }
 
+/* 布局开关：两颗同款按钮收成一组（2px 缝），读起来是「同一件事的两个按钮」 */
+.layout-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+/* 顶栏里的分组竖线：两边靠负外边距吃掉一半 gap，视觉间距与普通按钮间距持平 */
+.topbar-sep {
+  width: 1px;
+  height: 16px;
+  margin-inline: calc(var(--space-1) * -1);
+  background: var(--c-line-strong);
+  flex: none;
+}
+
 .nav-item {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -377,7 +447,7 @@ function onOpen(itemId) {
   box-shadow: var(--focus-ring);
 }
 
-/* 选中态：文字变深 + 底部指示条。改前是 primary-soft 整块底色，
+/* 选中态：文字变深 + 一条滑过去的指示条。改前是 primary-soft 整块底色，
    与左栏选中行、状态徽标用的是同一个色，顶栏因此变成「一排浅绿色块」 */
 .nav-item.on {
   background: transparent;
@@ -385,13 +455,21 @@ function onOpen(itemId) {
   font-weight: 600;
 }
 
-.nav-item.on::after {
-  content: '';
+/* 指示条只在这里出现一次，位置由 App 的 measureNav 量出来。
+   写 transition 不如交给 left/width？—— 宽高变化会逐帧重排整条导航，
+   而 transform 走合成层；两条属性都只用 transform 与 width，
+   宽度用 --dur-enter 让「变宽变窄」也跟得上位移，不会先滑到再撑开。 */
+.nav-rail {
   position: absolute;
-  inset: auto var(--space-3) 0;
+  left: 0;
+  bottom: 0;
   height: 2px;
   border-radius: 2px 2px 0 0;
   background: var(--c-primary);
+  pointer-events: none;
+  transition:
+    transform var(--dur-enter) var(--ease-out),
+    width var(--dur-enter) var(--ease-out);
 }
 
 .nav-item.on:hover {
@@ -407,7 +485,14 @@ function onOpen(itemId) {
   color: var(--c-text-3);
 }
 
+/* 连接状态：图标承担「通/断」，文字退成说明。
+   原来是整条绿字，和右侧的采集主按钮同色系 —— 一屏出现两个绿块，
+   状态看起来也像个能点的按钮。 */
 .conn.ok {
+  color: var(--c-text-2);
+}
+
+.conn.ok .icon {
   color: var(--c-success-ink);
 }
 
@@ -682,10 +767,6 @@ function onOpen(itemId) {
     display: none;
   }
 
-  .nav {
-    margin-left: var(--space-2);
-  }
-
   .nav-item {
     padding-left: var(--space-2);
     padding-right: var(--space-2);
@@ -703,6 +784,11 @@ function onOpen(itemId) {
 @media (prefers-reduced-motion: reduce) {
   .conn.checking .icon {
     animation: none;
+  }
+
+  /* 指示条仍然跟着走，只是不再滑：位置直接落在新页签上 */
+  .nav-rail {
+    transition: none;
   }
 
   .nav-action-primary:active {
