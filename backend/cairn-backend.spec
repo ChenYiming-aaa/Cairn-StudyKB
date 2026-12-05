@@ -61,6 +61,7 @@ for pkg in ('uvicorn', 'fastapi', 'sqlite_vec', 'zhconv'):
 # 所以在 Analysis 之前把两行常量写进 `app/_build_info.py`，随包带走；gitignored，
 # 每次打包覆盖。源码直跑没有这个文件，`app/version.py` 就如实回 null。
 import datetime
+import os
 import subprocess
 
 _HERE = pathlib.Path(globals().get('SPECPATH') or '.')
@@ -73,6 +74,16 @@ try:
 except Exception:  # noqa: BLE001 - 没有 git 也能打包，只是 commit 为空
     _commit = ''
 _built_at = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+# SOURCE_DATE_EPOCH：设了就用它当构建时间，两次打包的产物才有可能逐字节相同。
+# 增量更新要靠「同样的源码 → 同样的字节」才敢只下载变化的部分；不设时保持原行为。
+_epoch = os.environ.get('SOURCE_DATE_EPOCH')
+if _epoch:
+    try:
+        _built_at = datetime.datetime.fromtimestamp(
+            int(_epoch), datetime.timezone.utc
+        ).astimezone().isoformat(timespec='seconds')
+    except (TypeError, ValueError):
+        print(f'[spec] SOURCE_DATE_EPOCH 不是整数（{_epoch!r}），按当前时间打')
 _BUILD_INFO.write_text(
     '"""构建时戳（由 cairn-backend.spec 生成，勿手改，gitignored）。"""\n'
     f'COMMIT = {_commit!r}\n'
