@@ -386,10 +386,14 @@ body.is-resizing {
 
 /* ── 详情页面板 ───────────────────────────────────── */
 
+/* 2026-12-05：`.pane` 现在是有底色的「纸面」（app-shell-v05 给它上了 surface-1），
+   而这行内边距还停在「贴边面板」时代：左 0、右 8。纸面有可见边界之后，
+   左 0 就等于把正文压在纸的左边线上（截图里「摘要」直接贴着白纸边缘）。
+   改成四边都给：左右同宽 20px，上 16 下 24（底部多留是因为最后一个块自带 24 的 margin）。 */
 .pane {
   height: 100%;
   overflow-y: auto;
-  padding: var(--space-4) var(--space-2) var(--space-6) 0;
+  padding: var(--space-4) var(--space-5) var(--space-6);
 }
 
 .pane-note {

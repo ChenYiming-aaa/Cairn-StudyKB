@@ -30,8 +30,12 @@
 }
 
 /* ══ 面板：从「白底 + 细边」升到「有抬升的面」 ══ */
+/* 圆角与阴影在这里给：颜色也在这一层，「纸面」的三件套（底色 / 圆角 / 抬升）不该拆到两个文件。
+   `--c-surface-1` 在浅色主题下和页底几乎同色，没有圆角和阴影就只是一块说不清边界的浅色区。 */
 .pane {
   background: var(--c-surface-1);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
 }
 
 .panel-bar {

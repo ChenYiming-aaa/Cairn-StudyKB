@@ -651,7 +651,9 @@ onBeforeUnmount(() => {
   height: 100%;
   /* 2026-12-04：左右从 32px 加到 40px。详情区是整个应用里最长的阅读面板，
      标题、摘要、正文三块同起一条线，贴边会显得整块内容被窗口裁掉半截。
-     窄窗（<1000，列表浮层化）收回到 24px，把宽度让给正文。 */
+     窄窗（<1000，列表浮层化）收回到 24px，把宽度让给正文。
+     2026-12-05：这里量到的是「纸面」的边——页签与标题贴着它，正文再往里让 20px
+     （`.pane` 的内边距），纸面本身不再从文字上起边。 */
   padding: var(--space-6) var(--space-10) 0;
   background: var(--c-bg-0);
 }
@@ -790,9 +792,16 @@ onBeforeUnmount(() => {
   line-height: var(--lh-body);
 }
 
-.detail-tabs {
+/* 2026-12-05：正文成了有圆角的「纸面」之后，原来那条通栏下边线就多余了——
+   它会横穿纸面上方的两个圆角缺口，看着像纸被线切开。页签的选中指示条自己
+   就是唯一的横线，留 12px 让纸面作为独立一层浮起来。
+   选择器必须走 :deep()：`Tabs` 的根节点拿不到本组件的 scope 属性，
+   直接写 `.detail-tabs` 是一条永远不命中的死规则（连带原来的 margin-top 一起失效了）。 */
+.detail :deep(.detail-tabs) {
   flex: none;
   margin-top: var(--space-4);
+  margin-bottom: var(--space-3);
+  border-bottom: 0;
 }
 
 .detail-body {
