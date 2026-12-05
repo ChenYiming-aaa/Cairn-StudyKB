@@ -528,16 +528,33 @@ def main() -> int:
                   str(boot))
 
             # 组件里写死颜色 → 暗色会「白底白字」。这条断言就是防它复发。
+            #
+            # 判据按**语义**而不是文件名：色值只有落在自定义属性定义里
+            # （`--c-danger: #DC2626`）才算令牌，出现在 `color:` / `background:`
+            # 等使用处一律算写死。原来写的是 `if path.name == "tokens.css": continue`
+            # —— 一是把令牌的兄弟文件（`tokens-v05.css`）整份判成违规，
+            # 二是 `tokens.css` 里真写个 `color: #fff` 也会被一并放过。
+            hex_re = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+            var_def = re.compile(r"^\s*--[A-Za-z0-9_-]+\s*:")
+            comment = re.compile(r"/\*.*?\*/", re.S)
+
+            def blank_out_comments(src: str) -> str:
+                """注释换成等长空白（保留换行），行号不动，注释里提到的色值不参与判定。"""
+                return comment.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), src)
+
             hardcoded = []
             for path in (ROOT / "frontend/src").rglob("*"):
                 if path.suffix not in {".vue", ".css", ".js"}:
                     continue
-                if path.name == "tokens.css":
-                    continue
-                text = path.read_text(encoding="utf-8", errors="ignore")
-                for match in re.finditer(r"#[0-9a-fA-F]{3,8}\b", text):
-                    hardcoded.append(f"{path.relative_to(ROOT)}:{match.group(0)}")
-            check("组件/样式里没有写死颜色（全部走 --c-* 令牌）",
+                text = blank_out_comments(path.read_text(encoding="utf-8", errors="ignore"))
+                for lineno, line in enumerate(text.splitlines(), 1):
+                    if var_def.match(line):
+                        continue        # 这一行在定义令牌，色值本来就该出现
+                    for match in hex_re.finditer(line):
+                        hardcoded.append(
+                            f"{path.relative_to(ROOT)}:{lineno}:{match.group(0)}"
+                        )
+            check("组件/样式里没有写死颜色（色值只出现在 --x: 定义处）",
                   not hardcoded, "；".join(hardcoded[:5]))
 
             # ── 8. 迁移 v2 → v3（S-2）───────────────────────────

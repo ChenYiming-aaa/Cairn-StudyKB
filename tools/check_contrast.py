@@ -139,6 +139,7 @@ PAIRS = (
     ("text-3/bg-1", "text-3", "bg-1", 4.5),
     ("text-3/bg-2", "text-3", "bg-2", 4.5),
     ("on-primary/primary", "on-primary", "primary", 4.5),
+    ("on-danger/danger", "on-danger", "danger", 4.5),
     ("primary-ink/primary-soft", "primary-ink", "primary-soft", 4.5),
     ("success/bg-1", "success", "bg-1", 3.0),
     ("warning/bg-1", "warning", "bg-1", 3.0),
@@ -300,6 +301,19 @@ def shift_lightness(
     return from_hsl(hue, sat, level)
 
 
+def on_solid(bg: str) -> str:
+    """实心底上的文字色（`--c-on-danger`）—— 不写死白。
+
+    浅色主题的 danger 本身够深（#B3453A / #DC2626），白字 5.0–5.5:1；
+    深色主题为了在深底上看得见，danger 被 `lift_until` 提到 #E45858 一类，
+    同一个白字掉到 3.6:1。所以这里按底色算：白够就用白，不够改用同色相的近黑。
+    """
+    if contrast("#FFFFFF", bg) >= 4.5:
+        return "#FFFFFF"
+    hue, sat, _ = hsl(bg)
+    return darken_until(from_hsl(hue, sat, 0.10), bg, 4.55)
+
+
 def accent_of(tid: str) -> str:
     """`study` 的成功色用调色板 Accent（本身就是绿）；其余统一 3F8F5F。"""
     return PALETTES[tid]["accent"] if tid == "study" else FIXED_SUCCESS
@@ -340,6 +354,7 @@ def light_tokens(tid: str) -> dict:
         "danger-soft": danger_soft,
         "danger-border": mix(bg1, danger, 0.30),
         "danger-ink": darken_until(danger, danger_soft, 4.7),
+        "on-danger": on_solid(danger),
         "text-1": palette["fg"],
         "text-2": palette["muted_fg"],
         "text-3": text3,
@@ -405,6 +420,7 @@ def dark_tokens(tid: str) -> dict:
         "danger-soft": danger_soft,
         "danger-border": mix(bg1, danger, 0.34),
         "danger-ink": lighten_until(danger, danger_soft, 4.7),
+        "on-danger": on_solid(danger),
         "text-1": text1,
         "text-2": text2,
         "text-3": text3,
@@ -428,7 +444,7 @@ TOKEN_ORDER = (
     "primary", "primary-soft", "primary-ink", "primary-border", "primary-hover", "on-primary",
     "success", "success-soft", "success-border", "success-ink",
     "warning", "warning-soft", "warning-border", "warning-ink",
-    "danger", "danger-soft", "danger-border", "danger-ink",
+    "danger", "danger-soft", "danger-border", "danger-ink", "on-danger",
     "text-1", "text-2", "text-3",
     "bg-0", "bg-1", "bg-2",
     "border", "page", "mark", "scrollbar", "scrollbar-hover", "skeleton",
@@ -453,6 +469,7 @@ TOKEN_NOTE = {
     "primary-ink": "主色作文本时用（primary 当底色时对比度不够）",
     "primary-border": "选中/悬停态的描边（比 border 更有指向性）",
     "on-primary": "主色底上的文字（teal 是黑字）",
+    "on-danger": "danger 实心按钮上的文字：浅色是白，深色主题下 danger 被提亮，改用近黑",
     "success-ink": "徽标文字用：在 success-soft 上 ≥4.5:1",
     "warning-ink": "徽标文字用：在 warning-soft 上 ≥4.5:1",
     "danger-ink": "徽标文字用：在 danger-soft 上 ≥4.5:1",

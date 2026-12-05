@@ -104,6 +104,7 @@
   --c-danger-soft: #F7ECE7;
   --c-danger-border: #E8C6C0;
   --c-danger-ink: #B3453A;  /* 徽标文字用：在 danger-soft 上 ≥4.5:1 */
+  --c-on-danger: #FFFFFF;  /* danger 实心按钮上的文字：浅色是白，深色主题下 danger 被提亮，改用近黑 */
   --c-text-1: #23211C;
   --c-text-2: #5C574D;
   --c-text-3: #706B61;  /* 弱化文字，已按 ≥4.5:1（AA 小字）反解混合比例 */
@@ -145,6 +146,7 @@
   --c-danger-soft: #3F3A36;
   --c-danger-border: #5E4741;
   --c-danger-ink: #DB9790;
+  --c-on-danger: #270F0C;
   --c-text-1: #E9ECEB;
   --c-text-2: #B2BDBA;
   --c-text-3: #95A5A0;
@@ -189,6 +191,7 @@
   --c-danger-soft: #FCE9E9;
   --c-danger-border: #F4BEBE;
   --c-danger-ink: #C82020;  /* 徽标文字用：在 danger-soft 上 ≥4.5:1 */
+  --c-on-danger: #FFFFFF;  /* danger 实心按钮上的文字：浅色是白，深色主题下 danger 被提亮，改用近黑 */
   --c-text-1: #0F172A;
   --c-text-2: #475569;
   --c-text-3: #667182;  /* 弱化文字，已按 ≥4.5:1（AA 小字）反解混合比例 */
@@ -230,6 +233,7 @@
   --c-danger-soft: #49302F;
   --c-danger-border: #6A3838;
   --c-danger-ink: #EB8686;
+  --c-on-danger: #2C0707;
   --c-text-1: #ECEAE9;
   --c-text-2: #BDB7B2;
   --c-text-3: #A59B95;
@@ -274,6 +278,7 @@
   --c-danger-soft: #FCE9E9;
   --c-danger-border: #F4BEBE;
   --c-danger-ink: #C82020;  /* 徽标文字用：在 danger-soft 上 ≥4.5:1 */
+  --c-on-danger: #FFFFFF;  /* danger 实心按钮上的文字：浅色是白，深色主题下 danger 被提亮，改用近黑 */
   --c-text-1: #0F172A;
   --c-text-2: #475569;
   --c-text-3: #657080;  /* 弱化文字，已按 ≥4.5:1（AA 小字）反解混合比例 */
@@ -315,6 +320,7 @@
   --c-danger-soft: #4C2F2B;
   --c-danger-border: #6D3835;
   --c-danger-ink: #EB8686;
+  --c-on-danger: #2C0707;
   --c-text-1: #ECEAE9;
   --c-text-2: #BDB6B2;
   --c-text-3: #A39993;
@@ -359,6 +365,7 @@
   --c-danger-soft: #FCE9E9;
   --c-danger-border: #F4BEBE;
   --c-danger-ink: #C82020;  /* 徽标文字用：在 danger-soft 上 ≥4.5:1 */
+  --c-on-danger: #FFFFFF;  /* danger 实心按钮上的文字：浅色是白，深色主题下 danger 被提亮，改用近黑 */
   --c-text-1: #1E293B;
   --c-text-2: #475569;
   --c-text-3: #606D7E;  /* 弱化文字，已按 ≥4.5:1（AA 小字）反解混合比例 */
@@ -400,6 +407,7 @@
   --c-danger-soft: #423036;
   --c-danger-border: #65383D;
   --c-danger-ink: #EB8282;
+  --c-on-danger: #2C0707;
   --c-text-1: #E9EAEC;
   --c-text-2: #B2B7BD;
   --c-text-3: #939AA3;
@@ -444,6 +452,7 @@
   --c-danger-soft: #FCE9E9;
   --c-danger-border: #F4BEBE;
   --c-danger-ink: #C82020;  /* 徽标文字用：在 danger-soft 上 ≥4.5:1 */
+  --c-on-danger: #FFFFFF;  /* danger 实心按钮上的文字：浅色是白，深色主题下 danger 被提亮，改用近黑 */
   --c-text-1: #0F172A;
   --c-text-2: #475569;
   --c-text-3: #667083;  /* 弱化文字，已按 ≥4.5:1（AA 小字）反解混合比例 */
@@ -485,6 +494,7 @@
   --c-danger-soft: #452B36;
   --c-danger-border: #67353D;
   --c-danger-ink: #EA8080;
+  --c-on-danger: #2C0707;
   --c-text-1: #EAE9EC;
   --c-text-2: #B6B2BD;
   --c-text-3: #9B95A5;
@@ -529,6 +539,7 @@
   --c-danger-soft: #FCE9E9;
   --c-danger-border: #F4BEBE;
   --c-danger-ink: #C82020;  /* 徽标文字用：在 danger-soft 上 ≥4.5:1 */
+  --c-on-danger: #FFFFFF;  /* danger 实心按钮上的文字：浅色是白，深色主题下 danger 被提亮，改用近黑 */
   --c-text-1: #134E4A;
   --c-text-2: #475569;
   --c-text-3: #606D7F;  /* 弱化文字，已按 ≥4.5:1（AA 小字）反解混合比例 */
@@ -570,6 +581,7 @@
   --c-danger-soft: #423634;
   --c-danger-border: #653D3C;
   --c-danger-ink: #EC8A8A;
+  --c-on-danger: #2C0707;
   --c-text-1: #E9ECEC;
   --c-text-2: #B2BDBC;
   --c-text-3: #95A5A3;

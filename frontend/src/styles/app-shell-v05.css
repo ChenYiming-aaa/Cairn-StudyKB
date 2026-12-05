@@ -106,13 +106,13 @@
 .btn-danger {
   border-color: var(--c-danger);
   background: var(--c-danger);
-  color: #fff;
+  color: var(--c-on-danger);
 }
 
 .btn-danger:hover:not(:disabled) {
   border-color: var(--c-danger-ink);
   background: var(--c-danger-ink);
-  color: #fff;
+  color: var(--c-on-danger);
 }
 
 .btn-ghost {

@@ -161,8 +161,8 @@ function onClick(event) {
 /* ── danger ── */
 .u-btn-danger {
   background: var(--c-danger);
-  /* danger 是实心深色，文字必须显式给白，不能继承 */
-  color: #fff;
+  /* danger 是实心色，文字必须显式给，不能继承；深浅主题各有一个（深色下危险色被提亮，白字不够） */
+  color: var(--c-on-danger);
   border-color: var(--c-danger);
 }
 
