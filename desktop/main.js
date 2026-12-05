@@ -458,7 +458,7 @@ async function boot() {
   injectCsp(base)
   registerUpdater(base)
   registerFilePicker(base)
-  // 上次升级留下的临时包：只在启动时清一小时之前的（见 updater.cleanup 的说明）
+  // 上次升级留下的临时包：只在启动时清十分钟之前的（见 updater.cleanup 的说明）
   if (updater.cleanup()) log('清掉过期更新包')
   openWindow(base)
 }
