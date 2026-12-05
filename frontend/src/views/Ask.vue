@@ -6,6 +6,8 @@ import { api, friendlyMessage, humanDetail, streamSSE } from '../api/client'
 import { useLayout } from '../composables/useLayout'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
+import AnimatedTabs from '../ui/AnimatedTabs.vue'
+import SpringButton from '../ui/SpringButton.vue'
 import { shortTime } from '../utils/format'
 import { usable } from '../utils/components'
 
@@ -15,9 +17,11 @@ const { openItemAt, openSettings, openPaste, componentsTick } = useUi()
 // T7.3：历史抽屉的开关搬到 useLayout（和左栏/列表同一套记忆），Ctrl+H 在 App.vue 触发
 const { isPanelCollapsed, setPanel } = useLayout()
 
+// 页签走 ui/AnimatedTabs：指示器弹簧滑动，和详情页的「摘要 / 笔记 / 原文」同一套手感。
+// 图标不用另加 aria-label（Icon 默认 aria-hidden），可访问名称仍只有文字。
 const TABS = [
-  { key: 'ask', label: '问答' },
-  { key: 'search', label: '原文命中' },
+  { id: 'ask', label: '问答', icon: 'chat' },
+  { id: 'search', label: '原文命中', icon: 'search' },
 ]
 
 const tab = ref('ask')
@@ -392,36 +396,36 @@ watch(question, () => {
 </script>
 
 <template>
-  <div class="ask-page">
+  <div class="ask-page" :class="{ 'with-drawer': historyOpen }">
     <div class="ask-inner">
       <header class="ask-head">
-        <div>
+        <div class="head-text">
           <h1 class="page-title">检索问答</h1>
           <p class="page-sub">只在你的知识库里找答案，每条结论都能点回原文</p>
         </div>
-        <div class="head-right">
-          <nav class="tabs">
-            <button
-              v-for="entry in TABS"
-              :key="entry.key"
-              type="button"
-              class="tab"
-              :class="{ on: tab === entry.key }"
-              @click="switchTab(entry.key)"
-            >
-              {{ entry.label }}
-            </button>
-          </nav>
-          <button
-            class="btn btn-sm hist-btn"
-            type="button"
-            :class="{ on: historyOpen }"
+        <!-- 右侧分成两类：左边是「看哪种结果」（视图切换，互斥），右边是「打开历史」
+             （一次动作）。中间那条竖线就是把这两种东西分开，此前它们并排挤在
+             同一条下划线上，读起来像三个平级的页签。 -->
+        <div class="head-tools">
+          <AnimatedTabs
+            :model-value="tab"
+            :tabs="TABS"
+            class="ask-tabs"
+            @update:model-value="switchTab"
+          />
+          <span class="tool-sep" aria-hidden="true" />
+          <SpringButton
+            class="hist-btn"
+            :class="{ 'is-on': historyOpen }"
+            variant="ghost"
+            size="sm"
+            icon="clock"
             title="问答历史（Ctrl+H）"
             @click="toggleHistory"
           >
             历史
             <span v-if="historyTotal" class="hist-count">{{ historyTotal }}</span>
-          </button>
+          </SpringButton>
         </div>
       </header>
 
@@ -633,6 +637,16 @@ watch(question, () => {
   min-height: 0;
   overflow-y: auto;
   background: var(--c-bg-0);
+  transition: padding-right var(--dur-slow) var(--ease-out);
+}
+
+/* 历史抽屉是浮层，但它正好盖住右上角那个「历史」按钮 —— 点开就看不见自己
+   刚点的东西，还露出半截。宽窗把内容让出它的宽度（抽屉仍贴右边），窄窗放不下，
+   就让它盖上去（那时本来也没有并排的余地）。 */
+@media (min-width: 1100px) {
+  .ask-page.with-drawer {
+    padding-right: min(420px, 40vw);
+  }
 }
 
 .ask-inner {
@@ -648,38 +662,60 @@ watch(question, () => {
   .ask-inner {
     padding: var(--space-5) var(--space-4) var(--space-8);
   }
+
+  /* 标题与工具区并排会让页签缩到放不下三个字：竖排，工具区自己占一行靠右 */
+  .ask-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .head-tools {
+    justify-content: flex-end;
+  }
 }
 
 .ask-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
   margin-bottom: var(--space-6);
 }
 
-.tabs {
+.head-text {
+  min-width: 0;
+}
+
+/* 右上工具区：视图切换（页签）+ 一次动作（历史） */
+.head-tools {
   display: flex;
-  gap: var(--space-3);
-  border-bottom: 1px solid var(--c-border);
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
 }
 
-.tab {
-  padding: var(--space-2) 0;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: none;
-  font-size: var(--fs-sm);
-  color: var(--c-text-3);
-  margin-bottom: -1px;
-  /* 不加会被 .head-right 挤成两行（min-content 只有 1 个字宽） */
-  white-space: nowrap;
+/* AnimatedTabs 是**多根**组件（页签栏 + 可选面板），父组件的 scoped 属性落不到
+   它的根节点上，只能从 .head-tools 往下 :deep 才够得着。
+   - 它自带横贯的下边线，缩在标题右侧会变成一截悬空的短线：这里去掉；
+   - padding-bottom 给指示器（bottom: -1px）留出下沉空间。 */
+.head-tools :deep(.ask-tabs) {
+  border-bottom: 0;
+  padding-bottom: 3px;
 }
 
-.tab.on {
-  color: var(--c-primary-ink);
-  border-bottom-color: var(--c-primary);
-  font-weight: 600;
+/* 页签比默认矮一档（8 → 4），和右侧 28px 的历史按钮同高，两块并排才不歪 */
+.head-tools :deep(.ask-tabs .a-tab) {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+
+/* 竖线：左边「看哪种结果」、右边「打开历史」，两类东西不该挨成一排 */
+.tool-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--c-border);
+  flex: none;
 }
 
 .ask-bar {
@@ -895,33 +931,34 @@ watch(question, () => {
 }
 
 /* ── 问答历史（T3.12）──────────────────────────── */
-.head-right {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-3);
-  flex: none;
-}
-
-.hist-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.hist-btn.on {
-  border-color: var(--c-primary);
+/* 抽屉开着时按钮不再只是悬停灰底，而是主色底 —— 让「现在是打开状态」看得出来 */
+.hist-btn.is-on {
   color: var(--c-primary-ink);
+  background: var(--c-primary-soft);
 }
 
+/* 计数在 SpringButton 的 slot 里（父作用域，scoped 照样命中）：
+   .s-btn-text 是 inline-block，胶囊得自己往下压一点才对得上文字基线。
+   默认走中性灰（和页签的计数同一个读数），只有抽屉开着时才跟着变主色 ——
+   一个常态就发绿的角标，会跟「当前选中哪个页签」抢读。 */
 .hist-count {
+  display: inline-block;
   min-width: 18px;
+  margin-left: 6px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
+  background: var(--c-bg-2);
+  color: var(--c-text-3);
   font-size: 11px;
   line-height: 18px;
   text-align: center;
+  vertical-align: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hist-btn.is-on .hist-count {
+  background: var(--c-surface-1);
+  color: var(--c-primary-ink);
 }
 
 .hist-loaded {

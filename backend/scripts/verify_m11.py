@@ -353,7 +353,8 @@ class Browser:
         """从「原文命中」点一条检索结果（引用跳转的真实入口）。"""
         page = self.page
         page.goto(base_url() + "#/ask", wait_until="networkidle")
-        page.get_by_role("button", name="原文命中").click()
+        # 页签走 ui/AnimatedTabs（2026-12-05），带 role="tab" 而不是 button
+        page.get_by_role("tab", name="原文命中").click()
         box = page.locator("textarea").first
         box.fill(phrase)
         box.press("Enter")
