@@ -7,6 +7,7 @@ import RailToggle from '../components/RailToggle.vue'
 import SidePanel from '../components/SidePanel.vue'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
+import Icon from '../ui/Icon.vue'
 import { fileSize, shortTime } from '../utils/format'
 
 /**
@@ -286,6 +287,7 @@ onMounted(() => {
           </div>
         </div>
         <div v-else class="stage-empty state">
+          <Icon name="export" :size="28" class="state-icon" />
           <p class="state-title">还没有生成</p>
           <p>在左侧勾选内容，再点「生成学习页」</p>
         </div>
@@ -600,6 +602,14 @@ onMounted(() => {
   margin-top: var(--space-3);
   border: 1px dashed var(--c-border);
   border-radius: var(--radius-md);
+  /* 垂直居中：原来贴顶，虚线框下面空出一大片（框是被 flex 撑满的） */
+  justify-content: center;
+}
+
+.state-icon {
+  color: var(--c-text-3);
+  opacity: 0.55;
+  margin-bottom: var(--space-1);
 }
 
 .drawer {

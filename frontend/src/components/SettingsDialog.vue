@@ -112,6 +112,26 @@ onBeforeUnmount(() => {
 .settings[open] {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
+  /* 进场动效与 ui/Dialog 同一套（原来这里是硬弹出来，全站唯一一个没有过渡的模态） */
+  animation: settings-in var(--dur-overlay) var(--ease-out) both;
+}
+
+@keyframes settings-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings[open] {
+    animation: none;
+  }
 }
 
 .settings {

@@ -544,6 +544,11 @@ async function judge(item, correct) {
   font-size: var(--fs-md);
   color: var(--c-text-1);
   cursor: pointer;
+  /* 选中 / 对错的高亮淡过去：答题是最频繁的交互，原来是硬切 */
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .opt:hover:not(:disabled) {

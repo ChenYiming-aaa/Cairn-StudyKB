@@ -274,10 +274,30 @@ onBeforeUnmount(() => {
             :aria-expanded="Boolean(opened[group.key])"
             @click="toggleGroup(group.key)"
           >{{ group.count }} 步</button>
-          <span class="pct">{{ group.progress }}%</span>
+          <!-- 失败时 0% 是噪音：把它去掉，让「失败 → 重试」这一行更短 -->
+          <span v-if="group.status !== 'failed'" class="pct">{{ group.progress }}%</span>
           <div class="grow" />
+          <!-- 失败时把「修好 / 重试」放这一列：与「去看这条」同一条右边界。
+               原来它在下面那行错误文本的末尾，同一个动作在一屏里跳了两行。 -->
+          <template v-if="group.failed">
+            <button
+              v-if="fixOf(group.failed)"
+              class="btn btn-sm"
+              type="button"
+              @click="applyFix(group.failed)"
+            >{{ fixOf(group.failed).label }}</button>
+            <button
+              v-else
+              class="btn btn-sm"
+              type="button"
+              :disabled="retrying === group.failed.id"
+              @click="retry(group.failed)"
+            >
+              {{ retrying === group.failed.id ? '重新排队…' : '重试' }}
+            </button>
+          </template>
           <button
-            v-if="group.status === 'done' && group.itemId"
+            v-else-if="group.status === 'done' && group.itemId"
             class="btn btn-sm"
             type="button"
             @click="openTaskItem(group.latest)"
@@ -289,7 +309,8 @@ onBeforeUnmount(() => {
           <i :style="{ '--p': group.progress / 100 }" />
         </div>
 
-        <!-- 失败信息只给组里第一条失败的：同一个错误连报几行只会让人以为坏了更多东西 -->
+        <!-- 失败信息只给组里第一条失败的：同一个错误连报几行只会让人以为坏了更多东西。
+             动作按钮已经挪到上一行右侧，这里只留原因。 -->
         <div v-if="group.failed" class="row-error">
           <!-- 错误码挂在 title 上而不是摆成文字：它是给报问题用的内部标识
                （`LLM_HTTP_ERROR` 这种），摆在句尾既帮不上忙，也违反文案规范
@@ -298,21 +319,6 @@ onBeforeUnmount(() => {
             class="err-text"
             :title="group.failed.error_code ? `错误码 ${group.failed.error_code}` : null"
           >{{ cleanError(group.failed.error_msg) }}</span>
-          <button
-            v-if="fixOf(group.failed)"
-            class="btn btn-sm"
-            type="button"
-            @click="applyFix(group.failed)"
-          >{{ fixOf(group.failed).label }}</button>
-          <button
-            v-else
-            class="btn btn-sm"
-            type="button"
-            :disabled="retrying === group.failed.id"
-            @click="retry(group.failed)"
-          >
-            {{ retrying === group.failed.id ? '重新排队…' : '重试' }}
-          </button>
         </div>
         <p v-if="group.failed && fixOf(group.failed)" class="row-hint">{{ fixOf(group.failed).hint }}</p>
 

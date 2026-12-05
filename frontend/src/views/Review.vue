@@ -1,11 +1,13 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, friendlyMessage } from '../api/client'
 import QuizRunner from '../components/QuizRunner.vue'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
+import AnimatedTabs from '../ui/AnimatedTabs.vue'
+import Icon from '../ui/Icon.vue'
 import { shortTime } from '../utils/format'
 import { TYPE_LABELS, answerText } from '../utils/quiz'
 
@@ -158,11 +160,24 @@ async function loadWrong() {
   }
 }
 
-function switchTab(key) {
-  tab.value = key
+/**
+ * 页签走 `ui/AnimatedTabs`，与检索页、详情页同一套滑动指示器。
+ * 「待人工判断」只在真有题时出现：不给一个永远空着的页签。
+ */
+const TABS = computed(() => {
+  const list = [
+    { id: 'due', label: '今日待复习' },
+    { id: 'wrong', label: '错题本' },
+  ]
+  if (pending.value) list.push({ id: 'pending', label: '待人工判断', count: pending.value })
+  return list
+})
+
+// v-model 直接改 tab，所以「切到哪一页才拉数据」放 watch，不放点击回调
+watch(tab, (key) => {
   if (key === 'wrong' && !wrongItems.value.length) loadWrong()
   if (key === 'pending') loadPending()
-}
+})
 
 function startPractice() {
   if (!items.value.length) return
@@ -232,24 +247,7 @@ onMounted(loadDue)
       </div>
     </header>
 
-    <nav class="tabs">
-      <button class="tab" type="button" :class="{ on: tab === 'due' }" @click="switchTab('due')">
-        今日待复习
-      </button>
-      <button class="tab" type="button" :class="{ on: tab === 'wrong' }" @click="switchTab('wrong')">
-        错题本
-      </button>
-      <!-- 只在真有待判时出现：没有就不给一个永远空着的页签 -->
-      <button
-        v-if="pending"
-        class="tab"
-        type="button"
-        :class="{ on: tab === 'pending' }"
-        @click="switchTab('pending')"
-      >
-        待人工判断 {{ pending }}
-      </button>
-    </nav>
+    <AnimatedTabs v-model="tab" :tabs="TABS" class="review-tabs" />
 
     <!-- 复习模式：吃 `runQuestions` 快照，交卷后队列变化不影响这一屏 -->
     <section v-if="practicing && runQuestions.length" class="panel">
@@ -263,22 +261,32 @@ onMounted(loadDue)
     </section>
 
     <!-- 待复习列表 -->
-    <section v-else-if="tab === 'due'" class="panel">
-      <div class="panel-bar">
-        <span class="panel-note">
-          {{ total ? '一次最多 20 题' : '今天没有待复习的题' }}
-        </span>
-        <button class="btn btn-primary btn-sm" type="button" :disabled="!items.length" @click="startPractice">
-          开始复习{{ items.length ? `（${items.length}）` : '' }}
+    <section v-else-if="tab === 'due'" class="panel" :class="{ 'is-empty': !items.length && !loading && !error }">
+      <!-- 空态时整条 bar 不出现：否则顶部留下一个禁用的「开始复习」和一段空白，
+           与下面居中空态里的「去练习」重复 -->
+      <div v-if="items.length" class="panel-bar">
+        <span class="panel-note">一次最多 20 题</span>
+        <button class="btn btn-primary btn-sm" type="button" @click="startPractice">
+          开始复习（{{ items.length }}）
         </button>
       </div>
 
       <p v-if="loading" class="panel-note pad">加载中…</p>
       <p v-else-if="error" class="panel-note pad error">{{ error }}</p>
       <div v-else-if="!items.length" class="state">
+        <Icon name="review" :size="28" class="state-icon" />
         <p class="state-title">今天没有待复习的题</p>
         <p>去练习做几道，答过的题会按间隔回到这里。</p>
-        <button class="btn btn-sm state-actions" type="button" @click="goPractice">去练习</button>
+        <!-- 队列空但错题本有货时，直接给出口：否则用户得自己摸到上面那个页签 -->
+        <div class="state-btns">
+          <button class="btn btn-sm" type="button" @click="goPractice">去练习</button>
+          <button
+            v-if="wrongTotal"
+            class="btn btn-sm btn-ghost"
+            type="button"
+            @click="tab = 'wrong'"
+          >看错题（{{ wrongTotal }}）</button>
+        </div>
       </div>
       <ul v-else class="rows">
         <li v-for="item in items" :key="item.question_id" class="row">
@@ -300,7 +308,11 @@ onMounted(loadDue)
     </section>
 
     <!-- 错题本 -->
-    <section v-else-if="tab === 'wrong'" class="panel">
+    <section
+      v-else-if="tab === 'wrong'"
+      class="panel"
+      :class="{ 'is-empty': !wrongItems.length && !wrongLoading && !wrongError }"
+    >
       <div class="panel-bar">
         <span class="panel-note">只算最近一次答错的题</span>
         <!-- 错题本的作用是「再练一遍」，所以有数据时也要给出口：此前只有空态才有「去练习」，
@@ -322,6 +334,7 @@ onMounted(loadDue)
       <p v-if="wrongLoading" class="panel-note pad">加载中…</p>
       <p v-else-if="wrongError" class="panel-note pad error">{{ wrongError }}</p>
       <div v-else-if="!wrongItems.length" class="state">
+        <Icon name="review" :size="28" class="state-icon" />
         <p class="state-title">错题本是空的</p>
         <p>没有「最近一次答错」的题，或者都已经复习对了。</p>
         <button class="btn btn-sm state-actions" type="button" @click="goPractice">去练习</button>
@@ -347,7 +360,7 @@ onMounted(loadDue)
     </section>
 
     <!-- 待人工判断（H5）：批改失败的简答，只有这里能裁定 -->
-    <section v-else class="panel">
+    <section v-else class="panel" :class="{ 'is-empty': !pendingItems.length && !pendingLoading && !pendingError }">
       <div class="panel-bar">
         <span class="panel-note">
           模型没判出来的简答。你看过之后算它对或错，判完就按正常规则排下一次复习。
@@ -358,6 +371,7 @@ onMounted(loadDue)
       <p v-if="pendingLoading" class="panel-note pad">加载中…</p>
       <p v-else-if="pendingError" class="panel-note pad error">{{ pendingError }}</p>
       <div v-else-if="!pendingItems.length" class="state">
+        <Icon name="alert" :size="28" class="state-icon" />
         <p class="state-title">没有待人工判断的题</p>
         <p>模型没判出来的简答会先留在这里，等你定对错。</p>
       </div>
@@ -441,25 +455,34 @@ onMounted(loadDue)
   color: var(--c-primary-ink);
 }
 
-.tabs {
+/* 页签栏与面板之间留一格；AnimatedTabs 自带下边线，不再画一条 */
+.review-tabs {
+  margin-top: var(--space-3);
+}
+
+/* 空态不要那张撑满的白纸：面板高度由 flex 撑满，画上边框与底色就变成
+   「一整页空白中间两行字」。去掉之后空态直接站在页面背景上，同样的高度看着不空。 */
+.panel.is-empty {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* 空态在面板里垂直居中：原来顶对齐，下面空出几百像素 */
+.panel > .state {
+  flex: 1;
+  justify-content: center;
+}
+
+.state-icon {
+  color: var(--c-text-3);
+  opacity: 0.55;
+  margin-bottom: var(--space-1);
+}
+
+.state-btns {
   display: flex;
-  gap: var(--space-1);
-  margin-top: var(--space-4);
-}
-
-.tab {
-  padding: var(--space-1) var(--space-3);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: none;
-  font-size: var(--fs-sm);
-  color: var(--c-text-2);
-  cursor: pointer;
-}
-
-.tab.on {
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .panel {

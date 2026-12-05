@@ -137,6 +137,26 @@ onBeforeUnmount(() => {
 .ingest[open] {
   display: flex;
   flex-direction: column;
+  /* 与设置窗口、ui/Dialog 同一套进场：原来是硬弹出来的 */
+  animation: ingest-in var(--dur-overlay) var(--ease-out) both;
+}
+
+@keyframes ingest-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ingest[open] {
+    animation: none;
+  }
 }
 
 .ingest {
@@ -180,6 +200,11 @@ onBeforeUnmount(() => {
   background: transparent;
   font-size: var(--fs-sm);
   color: var(--c-text-2);
+  /* 白块跟着切换淡过去；没有这条时选中态是「这里消失、那里出现」 */
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .tab.on {

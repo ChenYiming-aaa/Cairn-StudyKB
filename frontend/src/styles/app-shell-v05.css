@@ -66,7 +66,14 @@
   transition:
     background var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+/* 按下反馈：与 ui/Button 的 primary 同一手感（下沉 1px）。
+ * 原来这里一条 :active 都没有 —— 全站按钮点下去毫无反应，是「不丝滑」最直接的来源之一。 */
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .btn:hover:not(:disabled) {
@@ -311,5 +318,9 @@
   .skeleton {
     animation: none;
     background: var(--c-bg-2);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: none;
   }
 }

@@ -8,6 +8,7 @@ import RailToggle from '../components/RailToggle.vue'
 import SidePanel from '../components/SidePanel.vue'
 import { useLayout } from '../composables/useLayout'
 import { useToast } from '../composables/useToast'
+import Icon from '../ui/Icon.vue'
 import { DIFFICULTY_LABELS, TYPE_LABELS } from '../utils/quiz'
 
 /**
@@ -562,7 +563,7 @@ onMounted(async () => {
         </template>
       </SidePanel>
 
-      <section class="stage">
+      <section class="stage" :class="{ 'is-empty': !genError && !questions.length && phase !== 'generating' }">
         <!-- 出题中：题面逐题浮现 -->
         <div v-if="phase === 'generating'" class="gen">
           <div class="gen-bar">
@@ -599,6 +600,7 @@ onMounted(async () => {
 
         <!-- 空态 -->
         <div v-else class="state">
+          <Icon :name="genError ? 'alert' : 'practice'" :size="28" class="state-icon" />
           <p class="state-title">{{ genError ? errorTitle : '还没开始' }}</p>
           <p v-if="genError" class="state-error">{{ genError }}</p>
           <p v-else-if="isExam">左侧已选好试卷，点「按卷练」开始</p>
@@ -761,6 +763,10 @@ onMounted(async () => {
   font-size: var(--fs-xs);
   color: var(--c-text-2);
   cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .chip.on {
@@ -806,6 +812,24 @@ onMounted(async () => {
   border-radius: var(--radius-md);
   background: var(--c-bg-1);
   overflow: hidden;
+}
+
+/* 空态不要那张撑满的白纸：去掉边框与底色，空态直接站在页面背景上 */
+.stage.is-empty {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* 空态在作答区里垂直居中：原来贴顶，下面空出一大片（容器本身撑满高度） */
+.stage > .state {
+  flex: 1;
+  justify-content: center;
+}
+
+.state-icon {
+  color: var(--c-text-3);
+  opacity: 0.55;
+  margin-bottom: var(--space-1);
 }
 
 .gen {
