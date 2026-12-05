@@ -25,7 +25,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-MAX_TITLE = 20      # 标题上限 20 字，超了强截，不做「……」省略
+MAX_TITLE = 20      # 标题上限 20 个汉字宽（英文按半个字算），超了强截，不做「……」省略
+# 20 个汉字 = 40 个半角单位。上限按「显示宽度」而不是 `len()` 数：
+# 2026-12-05 实测模型给出 `苹果iPod touch停产与大疆发布新品速览`，只有 13 个汉字
+# （符合 prompt 的「≤20 个汉字」），`len()` 却数出 22 个字符，直接截成
+# 「…发布新」——把「新品」切开，用户看到的就是一条残标题。
+TITLE_HALF_UNITS = MAX_TITLE * 2
+# 超长时优先在这些字符处断开；断在这里的标题读起来是完整的一句/一段
+TITLE_BREAKS = "。！？；：，、!?;:,）)】」》〉…—-·"
 MAX_TAGS = 6
 MAX_KEY_POINTS = 8
 # 题型与难度：元组是运行时用的（校验、筛选），Literal 是给模型字段用的。
@@ -62,18 +69,56 @@ def items(value: Any) -> list:
     return value if isinstance(value, list) else []
 
 
+def half_width(value: str) -> int:
+    """显示宽度，以半角字符为单位：ASCII 算 1，其余（汉字、全角标点）算 2。
+
+    标题上限说的是「20 个字」，人眼数的是汉字，不是 Python 的 `len()`。
+    `苹果iPod touch停产与大疆发布新品速览` 是 13 个汉字 + 9 个英文字符，
+    按宽度是 36/40（放得下），按 `len()` 是 22/20（被截）。
+    """
+    return sum(1 if ord(ch) < 0x7F else 2 for ch in value)
+
+
 def clean_title(value: Any, fallback: str) -> str:
-    """把模型给的标题压成一行、去掉首尾的标点与书名号，并卡在 MAX_TITLE 字内。
+    """把模型给的标题压成一行、去掉首尾的标点与书名号，并卡在 20 个汉字宽内。
 
     超长直接截断而不是加「…」——标题要进列表行和窗口标题，省略号只是把问题往后推。
     模型没给或给了空白时退回原标题，不让这次整理把标题变成空。
+
+    截断讲究两件事（都为「别切出残句」）：
+    1. 断在标点上比断在字中间好 —— 保留最后一个标点之前的整句；
+    2. 英文单词不能被切两半 —— `Transformer` 不能变成 `Transfor`。
     """
     raw = " ".join(text(value).split())
     raw = raw.strip("#*·-—《》〈〉“”‘’\"'")
     raw = raw.strip("。．.！!？?；;，,：:")
     if not raw:
         return fallback
-    return raw[:MAX_TITLE].strip()
+    if half_width(raw) <= TITLE_HALF_UNITS:
+        return raw
+
+    head, width = [], 0
+    for ch in raw:
+        w = 1 if ord(ch) < 0x7F else 2
+        if width + w > TITLE_HALF_UNITS:
+            break
+        head.append(ch)
+        width += w
+    cut = "".join(head)
+
+    # 1) 最后一个标点之后的字不要了 —— 但它必须退得不离谱（不超过 6 个汉字宽）
+    at = max(cut.rfind(ch) for ch in TITLE_BREAKS)
+    if at > 0 and half_width(cut[:at]) >= TITLE_HALF_UNITS - 12:
+        return cut[:at].strip()
+
+    # 2) 截断点落在英文/数字词里：整个词都不要，好过留半截
+    if cut and cut[-1].isascii() and cut[-1].isalnum():
+        word = len(cut)
+        while word and cut[word - 1].isascii() and cut[word - 1].isalnum():
+            word -= 1
+        if word:                     # word==0 说明整条都是英文，不能全删
+            cut = cut[:word].rstrip()
+    return cut.strip()
 
 
 # ── organizer ──────────────────────────────────────────────
@@ -87,7 +132,9 @@ class OrganizeResult(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    title: str = Field(min_length=1, max_length=MAX_TITLE)
+    # 字符上限放到 TITLE_HALF_UNITS：中文标题由 `clean_title` 按宽度收到 40 个半角，
+    # 全英文标题最多也就 40 个字符。这里只兜底，真正的口径在 `clean_title` 里
+    title: str = Field(min_length=1, max_length=TITLE_HALF_UNITS)
     category: str = Field(min_length=1)
     tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS)
     summary: str = ""

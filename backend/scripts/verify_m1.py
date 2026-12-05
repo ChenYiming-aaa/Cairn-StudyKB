@@ -38,6 +38,7 @@ import app.config as config_mod  # noqa: E402
 import app.db.conn as conn_mod  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services import llm_route  # noqa: E402
+from app.services import schemas as out_schemas  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fixtures_m1 import TEXTS  # noqa: E402
@@ -126,9 +127,12 @@ def step_organize(client: TestClient, created: list[dict]) -> None:
                   and (detail["category"] or "").strip() and detail["tags"])
         check(f"条目 {item['id']} 五字段非空且 ready", filled,
               f"category={detail['category']} tags={len(detail['tags'])} points={len(detail['key_points'])}")
+        # 口径是「20 个汉字宽」：含英文的标题按字符数会超 20 却完全合法
+        title = detail["title"]
         check(f"条目 {item['id']} 标题由 AI 重写且 ≤20 字",
-              0 < len(detail["title"]) <= 20 and "\n" not in detail["title"],
-              f"{len(detail['title'])} 字：{detail['title']}")
+              bool(title.strip()) and out_schemas.half_width(title) <= out_schemas.TITLE_HALF_UNITS
+              and "\n" not in title,
+              f"{out_schemas.half_width(title)}/{out_schemas.TITLE_HALF_UNITS} 宽：{title}")
         note_chunks = [c for c in detail["chunks"] if c["source"] == "note"]
         check(f"条目 {item['id']} 产出 note chunk 且 note_edited=0",
               len(note_chunks) > 0 and detail["note_edited"] == 0,

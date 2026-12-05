@@ -104,6 +104,14 @@ async function loadHistory() {
     const data = await api.htmlPages({ limit: 30, offset: 0 })
     historyItems.value = data.items || []
     historyTotal.value = data.total || 0
+    // 最近生成的那份就是「当前」的：只把总数拿来显示、当前区却报「还没有生成」，
+    // 是同屏两句话互相打脸（2026-12-05 真机看到「历史 1」+「还没有生成」）。
+    // 只在没有当前产物时接管，生成中途返回的历史不会把用户刚看的那份换掉
+    const latest = historyItems.value[0]
+    if (!current.value && latest) {
+      current.value = { id: latest.id, title: latest.title, size_bytes: latest.size_bytes }
+      previewKey.value += 1
+    }
   } catch (err) {
     historyError.value = friendlyMessage(err)
     historyItems.value = []

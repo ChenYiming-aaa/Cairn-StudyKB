@@ -656,8 +656,14 @@ def group_workspace() -> None:
               a.status_code == 201 and a.json()["item_count"] == 0, a.text[:120])
         check("同名允许（两个「数据结构」）",
               same.status_code == 201 and same.json()["id"] != a.json()["id"], same.text[:120])
-        check("名字超过 20 字 422",
-              c.post("/api/workspaces", json={"name": "x" * 21}).status_code == 422)
+        # 2026-12-05 起上限按显示宽度算：21 个汉字 = 42 宽 → 拒；
+        # 21 个英文字母 = 21 宽（≈10.5 个汉字）→ 放行。按字符数判会把后者误拒
+        check("名字超过 20 字（21 个汉字）422",
+              c.post("/api/workspaces", json={"name": "字" * 21}).status_code == 422)
+        long_ascii = c.post("/api/workspaces", json={"name": "x" * 21})
+        check("21 个英文字母（宽度 21）放行", long_ascii.status_code == 201, long_ascii.status_code)
+        if long_ascii.status_code == 201:
+            c.delete(f"/api/workspaces/{long_ascii.json()['id']}")
         check("空名字 422", c.post("/api/workspaces", json={"name": ""}).status_code == 422)
         check("name 是必填", c.post("/api/workspaces", json={}).status_code == 422)
         c.delete(f"/api/workspaces/{same.json()['id']}")     # 同名那个先删掉，后面只算两个

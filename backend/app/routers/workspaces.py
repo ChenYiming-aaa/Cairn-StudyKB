@@ -14,27 +14,44 @@ import sqlite3
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.db.conn import get_conn
 from app.db.repo import workspaces as repo
 from app.errors import error_payload
+from app.services import schemas
 
 router = APIRouter(prefix="/api/workspaces", tags=["workspaces"])
 
-NAME_MAX = 20
+NAME_MAX = schemas.MAX_TITLE      # 20 个汉字宽，与标题同一口径（2026-12-05 改按显示宽度）
+
+
+def _name_fits(value: str) -> str:
+    if schemas.half_width(value) > schemas.TITLE_HALF_UNITS:
+        raise ValueError(f"名字最多 {NAME_MAX} 个字（英文按半个字算）")
+    return value
 
 
 class CreateBody(BaseModel):
-    name: str = Field(min_length=1, max_length=NAME_MAX)
+    name: str = Field(min_length=1)
     color: str | None = None
     sort_order: int = 0
 
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, value: str) -> str:
+        return _name_fits(value)
+
 
 class PatchBody(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=NAME_MAX)
+    name: str | None = Field(default=None, min_length=1)
     color: str | None = None
     sort_order: int | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, value: str | None) -> str | None:
+        return None if value is None else _name_fits(value)
 
 
 def _not_found() -> JSONResponse:

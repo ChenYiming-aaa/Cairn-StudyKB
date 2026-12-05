@@ -207,6 +207,10 @@ class BrowserFallbackFetcher(BaseFetcher):
             try:
                 page = self.fallback.fetch(url)
             except FetchError as browser_exc:
+                # 两条路都失败时先留痕：不带 detail 的话，「浏览器不可用」永远只有一句文案，
+                # 分不清是没装浏览器、组件崩了还是页面打不开（2026-12-05 实测踩过）
+                log.warning("浏览器渲染也失败（%s）：%s", browser_exc.code,
+                            browser_exc.detail or str(browser_exc))
                 # 两边都失败时挑信息量大的那个报：浏览器说"被拦/要登录"比
                 # httpx 的"没抽到正文"更能指向真实原因（指纹 vs 真的没内容）
                 if browser_exc.code in ("FETCH_BLOCKED", "FETCH_LOGIN_REQUIRED",

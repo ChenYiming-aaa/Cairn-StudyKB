@@ -118,8 +118,13 @@ def submit(
             # 落库会让任务中心出现 "name 'X' is not defined" 这类内部细节（T2.9 实测发现）。
             # 摘要仍进日志，排查不受影响。
             message = getattr(exc, "message", None) or "任务失败：内部错误，请重试或查看后端日志"
-            log.error("任务 %s (%s) 失败：%s / %s / %s",
-                      task_id, type, exc_name, code, str(exc)[:200])
+            # `str(exc)` 是给人看的那句通用文案（FetchError.message），真因在 `.detail` 里。
+            # 只记前者时，「网页渲染不可用：装好 Edge/Chrome」查不到到底是浏览器起不来、
+            # 组件崩了还是超时 —— 2026-12-05 采维基就撞上过这条（429 → 降级 → 只留一句文案）
+            detail = getattr(exc, "detail", "")
+            log.error("任务 %s (%s) 失败：%s / %s / %s%s",
+                      task_id, type, exc_name, code, str(exc)[:200],
+                      f"（detail: {str(detail)[:200]}）" if detail else "")
             conn = get_conn()
             try:
                 with conn:

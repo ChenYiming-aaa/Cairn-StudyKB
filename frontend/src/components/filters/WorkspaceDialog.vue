@@ -16,6 +16,7 @@ import { computed, ref, watch } from 'vue'
 import { api, friendlyMessage } from '../../api/client'
 import { useToast } from '../../composables/useToast'
 import Dialog from '../../ui/Dialog.vue'
+import { halfWidth } from '../../utils/format'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -25,7 +26,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved', 'removed'])
 
 const toast = useToast()
-const NAME_MAX = 20
+const NAME_MAX = 20   // 20 个汉字宽，与标题、后端同一口径（英文按半个字算）
 
 // 颜色只做「这一格是哪一类」的识别，不承载状态语义，所以用一组固定的识别色。
 // 值存的是令牌名（`ws-3`），不是色值：m6 那条「组件里不许写死颜色」不是洁癖——
@@ -65,7 +66,7 @@ function close() {
 async function submit() {
   const value = name.value.trim()
   if (!value || busy.value) return
-  if (value.length > NAME_MAX) {
+  if (halfWidth(value) > NAME_MAX * 2) {
     toast.error(`名字最多 ${NAME_MAX} 个字`)
     return
   }
@@ -117,7 +118,7 @@ async function remove() {
         <input
           v-model="name"
           class="input"
-          :maxlength="NAME_MAX"
+          :maxlength="NAME_MAX * 2"
           placeholder="比如：数据结构、英语六级"
           aria-label="工作区名字"
           data-autofocus

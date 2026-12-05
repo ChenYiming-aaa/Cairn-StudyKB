@@ -23,6 +23,19 @@ export function charCount(text) {
 }
 
 /**
+ * 标题的显示宽度，以半角字符为单位：ASCII 算 1，汉字与全角标点算 2。
+ *
+ * 上限说的是「20 个字」，人眼数的是汉字。`苹果iPod touch停产与大疆发布新品速览`
+ * 只有 13 个汉字（符合口径），`length` 却数出 22 —— 按字符判就会把正常标题判超长。
+ * 与后端 `schemas.half_width` 同一口径，两边都改才不会出现「前端放行、后端 422」。
+ */
+export function halfWidth(text) {
+  let width = 0
+  for (const ch of String(text || '')) width += ch.charCodeAt(0) < 0x7f ? 1 : 2
+  return width
+}
+
+/**
  * 字节 → 「12.9 MB / 1.2 GB」。列表里只需要一个量级，不显示精确字节。
  *
  * **十进制**：1 MB = 10⁶ 字节、1 GB = 10⁹。全应用只有这一个体积算法 ——

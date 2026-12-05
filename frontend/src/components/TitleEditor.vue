@@ -1,8 +1,9 @@
 <script setup>
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import { api, friendlyMessage } from '../api/client'
 import { useToast } from '../composables/useToast'
+import { halfWidth } from '../utils/format'
 
 const props = defineProps({
   itemId: { type: Number, required: true },
@@ -11,12 +12,17 @@ const props = defineProps({
 })
 const emit = defineEmits(['saved'])
 
-const MAX = 20 // 与整理 Agent 同一口径（2026-11-06 裁决）
+// 20 个汉字宽，与整理 Agent、PATCH 同一口径（2026-11-06 裁决，2026-12-05 改按宽度算）。
+// 不数 `length`：13 个汉字 + 9 个英文字符是合法标题，按字符数会误判超长
+const MAX = 20
 const toast = useToast()
 const editing = ref(false)
 const draft = ref('')
 const saving = ref(false)
 const inputEl = ref(null)
+/** 已用掉多少个「字」：英文按半个字算，向上取整只为计数好看 */
+const used = computed(() => Math.ceil(halfWidth(draft.value) / 2))
+const tooLong = computed(() => halfWidth(draft.value) > MAX * 2)
 
 async function start() {
   if (props.disabled || saving.value) return
@@ -37,7 +43,7 @@ async function save() {
   const next = draft.value.trim()
   if (!next) return cancel()
   if (next === props.title) return cancel()
-  if (next.length > MAX) return toast.error(`标题最多 ${MAX} 个字，先截短一点再保存`)
+  if (halfWidth(next) > MAX * 2) return toast.error(`标题最多 ${MAX} 个字，先截短一点再保存`)
   saving.value = true
   try {
     await api.patchItem(props.itemId, { title: next })
@@ -60,7 +66,6 @@ async function save() {
       v-model="draft"
       class="title-input"
       type="text"
-      :maxlength="MAX"
       :disabled="saving"
       @keyup.enter="save"
       @keyup.esc="cancel"
@@ -69,7 +74,7 @@ async function save() {
     <h1 v-else class="title" :title="title" @dblclick="start">{{ title }}</h1>
 
     <button v-if="!editing" class="edit" type="button" :disabled="disabled" title="改标题（双击标题也行）" @click="start">改</button>
-    <span v-else class="count">{{ draft.length }}/{{ MAX }} · 回车保存</span>
+    <span v-else class="count" :class="{ over: tooLong }">{{ used }}/{{ MAX }} · 回车保存</span>
   </div>
 </template>
 
@@ -131,5 +136,9 @@ async function save() {
   font-size: var(--fs-xs);
   color: var(--c-text-3);
   white-space: nowrap;
+}
+
+.count.over {
+  color: var(--c-danger-ink);
 }
 </style>

@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Query
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.db.conn import get_conn
 from app.db.repo import files as file_repo
@@ -27,6 +27,7 @@ from app.services import extractors
 from app.services import llm_route
 from app.services import locate as locate_service
 from app.services import tasks as task_queue
+from app.services import schemas
 from app.services.agents import organizer
 
 router = APIRouter(prefix="/api/knowledge", tags=["knowledge"])
@@ -40,13 +41,22 @@ class CreateBody(BaseModel):
 
 
 class PatchBody(BaseModel):
-    # 标题上限 20 字（2026-11-06 裁决）：AI 生成与手改同一口径，超长直接 422
-    title: str | None = Field(default=None, min_length=1, max_length=20)
+    # 标题上限 20 个汉字宽（2026-11-06 裁决）：AI 生成与手改同一口径，超长直接 422。
+    # 2026-12-05 改为按显示宽度判：`Field(max_length=20)` 数的是字符，
+    # 一条 13 个汉字 + 9 个英文字符的正常标题会被判超长
+    title: str | None = Field(default=None, min_length=1)
     category: str | None = None
     tags: list[str] | None = None
     structured_note: str | None = None
     # 显式给 null = 移出工作区；不带这个键 = 不改（靠 exclude_unset 区分，见 patch_item）
     workspace_id: int | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _title_fits(cls, value: str | None) -> str | None:
+        if value is not None and schemas.half_width(value) > schemas.TITLE_HALF_UNITS:
+            raise ValueError(f"标题最多 {schemas.MAX_TITLE} 个字（英文按半个字算）")
+        return value
 
 
 def _not_found() -> JSONResponse:

@@ -366,8 +366,27 @@ const points = computed(() => asList(props.item?.key_points))
 /** 字数去掉空白再算：中文原文里的换行与缩进不是内容 */
 const textLength = computed(() => String(props.item?.raw_content || '').replace(/\s/g, '').length)
 const noteLength = computed(() => String(props.item?.structured_note || '').replace(/\s/g, '').length)
-const paragraphCount = computed(
-  () => String(props.item?.raw_content || '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).length
+
+/**
+ * 段数（2026-12-05 修）：原来只按空行切，而真实正文里三条来源一条空行都没有
+ * —— PDF、维基、公众号全是「一段一个换行」。于是页签角标恒为 1，
+ * 明明 7,000 字的文章看起来像一段话。有空行按空行切，没有就按单换行切。
+ */
+function countParagraphs(text) {
+  const body = String(text || '')
+  const blocks = body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
+  if (blocks.length > 1) return blocks.length
+  return body.split('\n').map((p) => p.trim()).filter(Boolean).length
+}
+
+const paragraphCount = computed(() => countParagraphs(props.item?.raw_content))
+/** 分页原件（PDF / 图片）的页数：这时「原文」的主角是页，不是段 */
+const pageCount = computed(() => Number(props.item?.file?.page_count || 0))
+/** 原文的计量：有页说页、没页说段 —— 一个 15 页的 PDF 标「1 段」会让人以为没读进来 */
+const rawUnit = computed(() =>
+  pageCount.value > 1
+    ? { count: pageCount.value, unit: '页' }
+    : { count: paragraphCount.value, unit: '段' }
 )
 
 /** 完善度清单：判断条件全部是本地就能算出来的事实 */
@@ -377,7 +396,9 @@ const steps = computed(() => {
       key: 'raw',
       label: '有原文',
       done: textLength.value > 0,
-      hint: textLength.value ? `${textLength.value.toLocaleString()} 字 · ${paragraphCount.value} 段` : '还没有正文',
+      hint: textLength.value
+        ? `${textLength.value.toLocaleString()} 字 · ${rawUnit.value.count} ${rawUnit.value.unit}`
+        : '还没有正文',
     },
     {
       key: 'organized',
@@ -425,7 +446,7 @@ const tabsMeta = computed(() =>
     const icon = { summary: 'summary', note: 'note', raw: 'doc', mindmap: 'mindmap' }[entry.key]
     let count = 0
     if (entry.key === 'summary') count = points.value.length
-    if (entry.key === 'raw') count = paragraphCount.value
+    if (entry.key === 'raw') count = rawUnit.value.count
     return { id: entry.key, label: entry.label, icon, count }
   })
 )
@@ -523,7 +544,7 @@ onBeforeUnmount(() => {
             label="原文"
             :value="textLength.toLocaleString()"
             unit="字"
-            :hint="paragraphCount ? `${paragraphCount} 段` : '还没有正文'"
+            :hint="rawUnit.count ? `${rawUnit.count} ${rawUnit.unit}` : '还没有正文'"
             icon="doc"
           />
           <StatTile
