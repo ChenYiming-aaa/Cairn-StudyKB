@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from urllib.parse import urlparse, urlunparse
@@ -204,21 +205,37 @@ class BrowserFallbackFetcher(BaseFetcher):
             if exc.code not in BROWSER_FALLBACK_CODES or not browser.available():
                 raise
             log.info("httpx 采集失败（%s），改用浏览器渲染：%s", exc.code, url)
-            try:
-                page = self.fallback.fetch(url)
-            except FetchError as browser_exc:
-                # 两条路都失败时先留痕：不带 detail 的话，「浏览器不可用」永远只有一句文案，
-                # 分不清是没装浏览器、组件崩了还是页面打不开（2026-12-05 实测踩过）
-                log.warning("浏览器渲染也失败（%s）：%s", browser_exc.code,
-                            browser_exc.detail or str(browser_exc))
-                # 两边都失败时挑信息量大的那个报：浏览器说"被拦/要登录"比
-                # httpx 的"没抽到正文"更能指向真实原因（指纹 vs 真的没内容）
-                if browser_exc.code in ("FETCH_BLOCKED", "FETCH_LOGIN_REQUIRED",
-                                        "FETCH_BROWSER_UNAVAILABLE"):
-                    raise browser_exc from exc
-                raise exc from browser_exc
+            page = self._render_retry_once(url, exc)
             log.info("浏览器渲染成功，%s 字", len(page.text))
             return page
+
+    def _render_retry_once(self, url: str, first_exc: FetchError) -> FetchedPage:
+        """浏览器「起不来」时再试一次，再不行才把错误抛给用户。
+
+        2026-12-05 采维基实测：httpx 被 429 拦 → 换浏览器，第一次 2 秒内报
+        「网页渲染不可用」，同一个 URL 立刻重试就成功 —— 那是冷启动 / 上一次的
+        profile 目录还没放开这类瞬态，不是「没装浏览器」。只报一次错就把用户
+        推去装东西，是错的口径。真没装浏览器时，代价只是多等两三秒。
+        """
+        last_exc: FetchError | None = None
+        for attempt in (1, 2):
+            try:
+                return self.fallback.fetch(url)
+            except FetchError as browser_exc:
+                last_exc = browser_exc
+                # 两条路都失败时先留痕：不带 detail 的话，「浏览器不可用」永远只有一句文案，
+                # 分不清是没装浏览器、组件崩了还是页面打不开（2026-12-05 实测踩过）
+                log.warning("浏览器渲染失败（%s，第 %d 次）：%s", browser_exc.code, attempt,
+                            browser_exc.detail or str(browser_exc))
+                if attempt == 2 or browser_exc.code != "FETCH_BROWSER_UNAVAILABLE":
+                    break
+                time.sleep(0.6)          # 让上一次的浏览器进程退干净再起
+        # 两边都失败时挑信息量大的那个报：浏览器说"被拦/要登录"比
+        # httpx 的"没抽到正文"更能指向真实原因（指纹 vs 真的没内容）
+        if last_exc is not None and last_exc.code in (
+                "FETCH_BLOCKED", "FETCH_LOGIN_REQUIRED", "FETCH_BROWSER_UNAVAILABLE"):
+            raise last_exc from first_exc
+        raise first_exc from last_exc
 
 
 
