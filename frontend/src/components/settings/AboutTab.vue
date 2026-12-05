@@ -23,7 +23,7 @@ const { settings, load: loadSettings } = useSettings()
 
 const {
   state, result, progress, error, verify, current, latest, notes,
-  fmtBytes, check, download, cancel, install, openManual,
+  fmtBytes, restore, check, download, cancel, install, openManual,
 } = useUpdater()
 
 // 四个链接：仓库 / 演示 / 更新日志 / 反馈
@@ -63,6 +63,9 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  // 上次下好的包还在不在：有就直接显示「打开安装程序」，不必先联网检查一次。
+  // 这一句是「重启后又要重新下载」的修复点 —— 状态记在主进程的持久记录里，与窗口无关。
+  await restore()
 })
 
 // ── 数据备份（优化方案 v0.4 §3.3）────────────────────────────

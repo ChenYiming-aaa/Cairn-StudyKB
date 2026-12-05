@@ -594,14 +594,15 @@ def group_update() -> None:
     for name in ("preload.js", "updater.js", "semver.js"):
         check(f"打包清单包含 {name}", name in files, str(files))
     check("窗口真的挂了 preload", "preload.js" in main_js and "preload:" in main_js)
-    for ch in ("update:check", "update:download", "update:cancel", "update:install"):
+    for ch in ("update:state", "update:check", "update:download", "update:cancel", "update:install"):
         check(f"main 注册通道 {ch}", f"ipcMain.handle('{ch}'" in main_js)
-    # T10.6 起多了第五个通道 import:pick-directory（只弹个选文件夹的框，读文件仍在后端）。
+    # T10.6 起多了第五个通道 import:pick-directory（只弹个选文件夹的框，读文件仍在后端）；
+    # v0.5.6 起又多了 update:state（不联网，读上次下载的持久记录）。
     # 断言从「数个数」改成「列名单」：特权通道每加一个都必须在这里显式登记，
     # 否则哪天多开一个也没人知道。
     exposed = re.findall(r"ipcRenderer\.invoke\('([^']+)'\)", preload_js)
-    check("preload 只挂这五个通道（不多不少）",
-          exposed == ["update:check", "update:download", "update:cancel",
+    check("preload 只挂这六个通道（不多不少）",
+          exposed == ["update:state", "update:check", "update:download", "update:cancel",
                       "update:install", "import:pick-directory"],
           " / ".join(exposed) or "一个都没读到")
     check("目录导入通道 main 侧有对应 handler",
@@ -618,6 +619,15 @@ def group_update() -> None:
           "example.invalid" if "example.invalid" in json.dumps(pkg) else "ok")
     check("有 sha256 校验分支", "createHash('sha256')" in updater_js or 'createHash("sha256")' in updater_js)
     check("取消/失败会删半截文件", "rmSync(file, { force: true })" in updater_js)
+    # v0.5.6：安装包改存 userData，不放 %TEMP%（临时目录会被系统清理，重启后等于白下）
+    check("安装包存 userData，不放临时目录",
+          "path.join(app.getPath('userData'), 'updates')" in updater_js)
+    check("下载结果有持久记录（重启后仍认得出是哪一版）",
+          "update-state.json" in updater_js and "function readRecord" in updater_js)
+    check("启动时恢复已下载状态并通知界面",
+          "updater.restore()" in main_js and "update:state" in preload_js)
+    check("check 返回里带「已经下好」的标记",
+          "downloadedBytes:" in updater_js and "downloadedVerify:" in updater_js)
     check("安装器不带 /S 静默（默认让用户点下一步）",
           "spawn(file, [], {" in main_js and "'/S'" not in main_js)
     check("关于页已接更新器（不再是要 M8 才接的占位）",

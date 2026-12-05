@@ -134,6 +134,13 @@ async function check() {
     sha256Asset: sha ? { name: sha.name, url: sha.browser_download_url } : null,
   }
   lastCheck.hasUpdate = compareVersions(latest, currentVersion) > 0
+
+  // 上次下载的那份还算不算数：版本对得上、文件还在、大小没变
+  const rec = readRecord()
+  const recFile = rec ? recordFile(rec) : null
+  if (rec && !recFile) dropRecord()
+  const downloaded = Boolean(rec && recFile && rec.version === latest)
+
   return {
     ok: true,
     current: currentVersion,
@@ -144,36 +151,154 @@ async function check() {
     size: lastCheck.asset ? lastCheck.asset.size : 0,
     hasInstaller: Boolean(lastCheck.asset),
     hasChecksum: Boolean(sha),
+    // 有更新、且这一版已经下好了 → 界面直接进「打开安装程序」，不再让用户白下一次
+    downloaded,
+    downloadedBytes: downloaded ? rec.bytes : 0,
+    downloadedVerify: downloaded ? rec.verify : '',
   }
 }
 
-// ── 下载 ────────────────────────────────────────────────
-function updateDir() {
-  return path.join(app.getPath('temp'), 'cairn-update')
+// ── 下载位置与「已下载」记录 ───────────────────────────────
+// 为什么安装包不放 %TEMP%：临时目录会被系统清理（磁盘清理、重启、某些安全软件），
+// 而用户完全可能「下班前下好、第二天上班再装」。v0.5.5 及以前正是这样丢的：
+// 文件没了，界面只会说「下载 186 MB」，用户以为上次白下了。
+// 换到 userData 之后还需要一份**记录**：只靠文件名分不清「这是哪一版、下完没有」，
+// 所以单独存一个 update-state.json（临时目录里也不该塞元数据）。
+function stateFile() {
+  return path.join(app.getPath('userData'), 'update-state.json')
 }
 
-/** 清掉上次留下的安装包。
+function updateDir() {
+  return path.join(app.getPath('userData'), 'updates')
+}
+
+/** 读记录。形状不对就当没有 —— 这个文件是给人看/可被手改的，不能信任。 */
+function readRecord() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(stateFile(), 'utf8'))
+    if (!raw || typeof raw !== 'object') return null
+    const version = String(raw.version || '')
+    const name = String(raw.name || '')
+    // name 必须是纯文件名：记录被改成 `..\\..\\x.exe` 时不能让它指到别处去
+    if (!version || !name || path.basename(name) !== name) return null
+    if (!parseVersion(version)) return null
+    return {
+      version,
+      name,
+      bytes: Number(raw.bytes) || 0,
+      verify: String(raw.verify || ''),
+      at: Number(raw.at) || 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeRecord(rec) {
+  try {
+    const file = stateFile()
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    // 先写 .tmp 再改名：写到一半断电时不会留下半个 JSON 让下次读崩
+    const tmp = file + '.tmp'
+    fs.writeFileSync(tmp, JSON.stringify(rec, null, 2), 'utf8')
+    fs.renameSync(tmp, file)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function dropRecord() {
+  try { fs.rmSync(stateFile(), { force: true }) } catch { /* 删不掉不影响本次运行 */ }
+}
+
+/** 记录指向的安装包还在不在、大小对不对；不在就返回 null（并顺手清记录） */
+function recordFile(rec) {
+  if (!rec) return null
+  const file = path.join(updateDir(), rec.name)
+  try {
+    const st = fs.statSync(file)
+    if (!st.isFile() || st.size <= 0) return null
+    // 有记录大小就必比：截断的文件不能拿去装
+    if (rec.bytes && st.size !== rec.bytes) return null
+    return file
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 启动时读回上次下载的结果。主进程重启后内存里什么都没有，不读记录就等于
+ * 「没下过」。返回值同时给渲染进程用（`update:state`），界面据此直接显示
+ * 「打开安装程序」，不必先联网检查一次。
+ */
+function restore() {
+  const rec = readRecord()
+  if (!rec) return { ok: true, downloaded: false }
+  // 记录里那版不比当前版新 → 已经装上了，包留着没用
+  if (compareVersions(rec.version, app.getVersion()) <= 0) {
+    const file = recordFile(rec)
+    if (file) {
+      try { fs.rmSync(file, { force: true }) } catch { /* 安装器还占着就先留着，下次再清 */ }
+    }
+    dropRecord()
+    return { ok: true, downloaded: false, installed: rec.version }
+  }
+  const file = recordFile(rec)
+  if (!file) {
+    dropRecord()
+    return { ok: true, downloaded: false, stale: rec.version }
+  }
+  return {
+    ok: true,
+    downloaded: true,
+    version: rec.version,
+    bytes: rec.bytes,
+    verify: rec.verify,
+    at: rec.at,
+  }
+}
+
+/** 清掉没用的安装包。
  *
- * 启动时调，但**只删 10 分钟之前的**：升级成功那一瞬，新版本可能紧接着被启动，
- * 而 NSIS 还在收尾、占着我们拉起来的那个 setup.exe，立刻删会失败（说不清是谁的问题）。
- * 10 分钟足够让安装器收工，又不至于让 172 MB 在临时目录里躺一整天。
- * 取消 / 失败路径是当场删的，不靠这里兜底。
+ * 只保留「记录里那份、且比当前版本新」的包：其余一律删。
+ * v0.5.5 及以前按「10 分钟前」删，等于把用户下载完关掉应用超过 10 分钟的那份
+ * 也删了 —— 「重启后要重新下载」就是这么来的。取消 / 失败路径是当场删的，不靠这里兜底。
  */
 function cleanup() {
+  const rec = readRecord()
+  const keep = rec && compareVersions(rec.version, app.getVersion()) > 0 ? rec.name : ''
+  if (rec && !keep) dropRecord()
+  let removed = false
   const dir = updateDir()
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (name === keep) continue
+      try {
+        fs.rmSync(path.join(dir, name), { recursive: true, force: true })
+        removed = true
+      } catch { /* 单个文件失败不影响其它 */ }
+    }
+  } catch { /* 目录还不存在 */ }
+  return removed
+}
+
+/** 老版本把包放在 %TEMP%\\cairn-update，升级到本版后那份再没人用 —— 清掉腾地方。
+ *
+ * 保留 10 分钟的宽限：万一刚点完「打开安装程序」，NSIS 还在收尾占着它。
+ */
+function cleanupLegacyTemp() {
+  const dir = path.join(app.getPath('temp'), 'cairn-update')
   const cutoff = Date.now() - 10 * 60 * 1000
   try {
     for (const name of fs.readdirSync(dir)) {
       const file = path.join(dir, name)
       try {
         if (fs.statSync(file).mtimeMs < cutoff) fs.rmSync(file, { recursive: true, force: true })
-      } catch { /* 单个文件失败不影响其它 */ }
+      } catch { /* 同上 */ }
     }
     fs.rmdirSync(dir)          // 空了就顺手收掉；非空会抛，忽略
-    return true
-  } catch {
-    return false
-  }
+  } catch { /* 不存在 */ }
 }
 
 function cancel() {
@@ -212,6 +337,8 @@ function download(onProgress) {
   try {
     fs.mkdirSync(dir, { recursive: true })
     fs.rmSync(file, { force: true })
+    // 开始下新的就作废旧记录：中途崩溃时不能留下「已下载」的假象
+    dropRecord()
   } catch (e) {
     return Promise.resolve(fail('DISK', String(e.message || e)))
   }
@@ -232,6 +359,16 @@ function download(onProgress) {
       out.close(() => {
         if (!result.ok) {
           try { fs.rmSync(file, { force: true }) } catch { /* 删不掉也不能把错误码盖掉 */ }
+        } else {
+          // 记录必须在文件流真正关掉之后写：否则记下的 bytes 可能比磁盘上的多，
+          // 下次启动校验大小不符会被当成「文件坏了」，等于白下
+          writeRecord({
+            version: info.latest,
+            name: path.basename(file),
+            bytes: result.bytes,
+            verify: result.verify,
+            at: Date.now(),
+          })
         }
         resolve(result)
       })
@@ -307,17 +444,13 @@ function download(onProgress) {
   })
 }
 
-/** 已下好的文件还在不在（安装前再确认一次，防止用户手工删了临时目录） */
+/** 已下好的文件还在不在（安装前再确认一次，防止用户手工删了目录）。
+ *
+ * 只认持久记录，不认内存里的 `lastCheck`：重启后 `lastCheck` 是空的，
+ * 而「打开安装程序」恰恰最常发生在重启之后。
+ */
 function downloadedFile() {
-  const info = lastCheck
-  if (!info || !info.asset) return null
-  const file = path.join(updateDir(), path.basename(info.asset.name))
-  try {
-    const st = fs.statSync(file)
-    return st.isFile() && st.size > 0 ? file : null
-  } catch {
-    return null
-  }
+  return recordFile(readRecord())
 }
 
 module.exports = {
@@ -327,6 +460,8 @@ module.exports = {
   download,
   cancel,
   cleanup,
+  cleanupLegacyTemp,
+  restore,
   downloadedFile,
   compareVersions,
   parseVersion,

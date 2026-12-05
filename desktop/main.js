@@ -378,6 +378,9 @@ function registerUpdater(base) {
     }
   }
 
+  // 本地状态：不联网，只读上次下载留下的记录。重启后界面靠它直接进「打开安装程序」
+  ipcMain.handle('update:state', guard('state', async () => updater.restore()))
+
   ipcMain.handle('update:check', guard('check', async () => {
     log('检查更新…')
     const r = await updater.check()
@@ -458,8 +461,11 @@ async function boot() {
   injectCsp(base)
   registerUpdater(base)
   registerFilePicker(base)
-  // 上次升级留下的临时包：只在启动时清十分钟之前的（见 updater.cleanup 的说明）
-  if (updater.cleanup()) log('清掉过期更新包')
+  // 上次留下的安装包：记录里那份（比当前版本新）要留着，否则用户重启后得重下
+  if (updater.cleanup()) log('清掉没用的更新包')
+  updater.cleanupLegacyTemp()
+  const local = updater.restore()
+  if (local.downloaded) log(`上次已下好 ${local.version}（${local.bytes} B），等用户安装`)
   openWindow(base)
 }
 

@@ -22,6 +22,8 @@ const result = ref(null)          // check() 的完整返回（latest / notes / 
 const progress = ref({ got: 0, total: 0, pct: 0 })
 const error = ref(null)           // { message, manualUrl, code }
 const verify = ref('')            // 下载后拿到的校验方式：'sha256' | 'size'
+// 本地是否已经有下好的包（来自主进程的持久记录）。断网时界面不该把「打开安装程序」冲掉
+const local = ref(false)
 
 const current = computed(() => result.value?.current || bridge?.app?.version || '')
 const latest = computed(() => result.value?.latest || '')
@@ -54,6 +56,32 @@ function listen() {
  */
 const fmtBytes = (n) => fileSize(n, 0)
 
+/**
+ * 恢复上次下载的结果（不联网，读主进程的持久记录）。
+ *
+ * 「关于」页挂载时先调它：用户下完包、关掉应用、第二天再开，界面应当直接是
+ * 「打开安装程序」。v0.5.5 及以前重启后这里一片空白，只能再点一次「检查更新」，
+ * 然后被要求重新下载 186 MB —— 用户以为上次白下了。
+ */
+async function restore() {
+  if (!canUpdate) return
+  const r = await bridge.update.state()
+  if (!r || !r.ok || !r.downloaded) return
+  // 正在下载 / 正在检查时不要把状态抢走
+  if (state.value === 'downloading' || state.value === 'checking') return
+  result.value = {
+    ...(result.value || {}),
+    current: bridge?.app?.version || '',
+    latest: r.version,
+    hasUpdate: true,
+    size: r.bytes || 0,
+  }
+  progress.value = { got: r.bytes || 0, total: r.bytes || 0, pct: 100 }
+  verify.value = r.verify || 'size'
+  local.value = true
+  state.value = 'ready'
+}
+
 async function check() {
   if (!canUpdate) return
   listen()
@@ -61,11 +89,24 @@ async function check() {
   error.value = null
   const r = await bridge.update.check()
   if (!r || !r.ok) {
+    // 本地已经有下好的包：断网时不要把它变成「检查失败」，那会让人以为白下了
+    if (local.value) {
+      state.value = 'ready'
+      return
+    }
     state.value = 'error'
     error.value = { message: r?.message || '检查更新失败。', manualUrl: r?.manualUrl, code: r?.code || '' }
     return
   }
   result.value = r
+  if (r.hasUpdate && r.downloaded) {
+    local.value = true
+    progress.value = { got: r.downloadedBytes || 0, total: r.downloadedBytes || r.size || 0, pct: 100 }
+    verify.value = r.downloadedVerify || 'size'
+    state.value = 'ready'
+    return
+  }
+  local.value = false
   state.value = r.hasUpdate ? 'available' : 'latest'
 }
 
@@ -78,6 +119,7 @@ async function download() {
   const r = await bridge.update.download()
   if (r && r.ok) {
     verify.value = r.verify || 'size'
+    local.value = true
     state.value = 'ready'
     return
   }
@@ -100,6 +142,13 @@ async function install() {
   if (!canUpdate) return
   const r = await bridge.update.install()
   if (r && r.ok) return                     // 主进程会退出，界面不必再变
+  if (r && r.code === 'NO_FILE') {
+    // 包被人删了：记录已经失效，重新检查一遍让界面回到「下载」，
+    // 直接标红说「不在临时目录里了」用户也不知道该做什么
+    local.value = false
+    await check()
+    return
+  }
   state.value = 'error'
   error.value = { message: r?.message || '打不开安装程序。', manualUrl: result.value?.htmlUrl, code: r?.code || '' }
 }
@@ -117,11 +166,13 @@ export function useUpdater() {
     progress,
     error,
     verify,
+    local,
     current,
     latest,
     notes,
     manualUrl,
     fmtBytes,
+    restore,
     check,
     download,
     cancel,

@@ -7,7 +7,7 @@
 
 三个断言（任务书 §5 T8.5 明写"不能省"的那三个）：
   1. **断网给人话** —— 连不上时界面要有一句能看懂的话 + 手动下载入口，不能只留红叉
-  2. **取消下载文件删净** —— `%TEMP%\\cairn-update\\` 里不能留半截 exe
+  2. **取消下载文件删净** —— `<userData>\\updates\\` 里不能留半截 exe
   3. **装完无孤儿 `cairn-backend.exe`** —— 点「打开安装程序」后壳退出，旧后端必须跟着死
 
 为什么"发现 0.2.0"走本地假 API：GitHub 上 0.2.0 的 Release 要到 T8.7 才建（今天只有 v0.1.0），
@@ -262,10 +262,10 @@ def wait_text(page, needle: str, timeout: float = 60) -> bool:
 
 
 def clear_temp() -> None:
-    """清空 %TEMP%/cairn-update 再开跑。
+    """清空安装包目录再开跑。
 
     不清的话，"取消后没有残留"会被上一次成功安装留下的包误判成失败
-    （那个包按设计要留到下次启动、10 分钟后才清）。
+    （那个包按设计要留到下次启动，等用户装）。
     """
     shutil.rmtree(temp_dir(), ignore_errors=True)
 
@@ -291,7 +291,13 @@ def wait_err(page, needle: str, timeout: float = 30) -> str:
 
 
 def temp_dir() -> Path:
-    return Path(tempfile.gettempdir()) / 'cairn-update'
+    """安装包落盘位置：v0.5.6 起在 `<userData>/updates`，不再放 %TEMP%（临时目录会被系统清掉）。
+
+    被测实例可能用 `--user-data-dir` 隔离；不填就是真实那份 `%APPDATA%\\Cairn`。
+    """
+    if USER_DATA_DIR is not None:
+        return Path(USER_DATA_DIR) / 'updates'
+    return Path(os.environ.get('APPDATA') or tempfile.gettempdir()) / 'Cairn' / 'updates'
 
 
 def temp_files() -> list[str]:
