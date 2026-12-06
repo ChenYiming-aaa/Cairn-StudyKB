@@ -701,6 +701,77 @@ def group_update() -> None:
         check("updater.js 能真的加载起来（假 electron 模块）",
               out2.stdout.strip() == "ok", (out2.stderr or out2.stdout).strip()[:160])
 
+        # 选包逻辑：一个 Release 同时挂完整包与更新包时选哪个。
+        # 这段只能跑真 JS —— 「有更新包就用、from 对不上就退回」是分支，看源码看不出对错。
+        pick_js = TMP / "updater_pick.js"
+        pick_js.write_text(
+            "const Module = require('module');\n"
+            "const { EventEmitter } = require('events');\n"
+            "const os = require('os');\n"
+            "const fs = require('fs');\n"
+            "const path = require('path');\n"
+            "const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cairn-pick-'));\n"
+            "let ver = '0.5.5';\n"
+            "let body = '{}';\n"
+            "const orig = Module._load;\n"
+            "Module._load = function (req) {\n"
+            "  if (req === 'electron') return {\n"
+            "    app: { getVersion: () => ver, isPackaged: true,\n"
+            "           getPath: (k) => (k === 'userData' ? dir : os.tmpdir()) },\n"
+            "    net: { request: () => {\n"
+            "      const req = new EventEmitter();\n"
+            "      req.setHeader = () => {};\n"
+            "      req.abort = () => {};\n"
+            "      req.end = () => setImmediate(() => {\n"
+            "        const res = new EventEmitter();\n"
+            "        res.statusCode = 200; res.headers = {};\n"
+            "        req.emit('response', res);\n"
+            "        res.emit('data', Buffer.from(body, 'utf8'));\n"
+            "        res.emit('end');\n"
+            "      });\n"
+            "      return req;\n"
+            "    } },\n"
+            "  };\n"
+            "  return orig.apply(this, arguments);\n"
+            "};\n"
+            "const u = require(__UPDATER__);\n"
+            "const assets = [\n"
+            "  { name: 'Cairn-0.6.0-setup.exe', size: 186700000, browser_download_url: 'https://x/s' },\n"
+            "  { name: 'Cairn-0.6.0-setup.exe.sha256', size: 64, browser_download_url: 'https://x/s.sha' },\n"
+            "  { name: 'Cairn-0.6.0-from-0.5.5-patch.exe', size: 25000000, browser_download_url: 'https://x/p' },\n"
+            "  { name: 'Cairn-0.6.0-from-0.5.5-patch.exe.sha256', size: 64, browser_download_url: 'https://x/p.sha' },\n"
+            "];\n"
+            "(async () => {\n"
+            "  body = JSON.stringify({ tag_name: 'v0.6.0', assets });\n"
+            "  const a = await u.check();                       // 0.5.5：有对的更新包\n"
+            "  ver = '0.5.4';\n"
+            "  const b = await u.check();                       // 0.5.4：更新包对不上\n"
+            "  ver = '0.5.5';\n"
+            "  body = JSON.stringify({ tag_name: 'v0.6.0', assets: assets.slice(0, 2) });\n"
+            "  const c = await u.check();                       // 只有完整包\n"
+            "  console.log(JSON.stringify({\n"
+            "    patch: { kind: a.kind, size: a.size, sha: a.hasChecksum, full: a.fullSize },\n"
+            "    wrongFrom: { kind: b.kind, size: b.size },\n"
+            "    noPatch: { kind: c.kind, size: c.size },\n"
+            "  }));\n"
+            "})();\n".replace("__UPDATER__", json.dumps(str(desktop / "updater.js"))),
+            encoding="utf-8")
+        out3 = subprocess.run([node, str(pick_js)], capture_output=True, text=True)
+        try:
+            picked = json.loads(out3.stdout.strip().splitlines()[-1])
+        except Exception:
+            picked = None
+            check("选包脚本跑出结果", False, (out3.stderr or out3.stdout).strip()[:200])
+        if picked:
+            check("有对应更新包时用更新包（不是 186 MB 的完整包）",
+                  picked["patch"]["kind"] == "patch" and picked["patch"]["size"] == 25000000)
+            check("更新包也认自己的 .sha256", picked["patch"]["sha"] is True)
+            check("同时报出完整包体积（界面要说清差多少）",
+                  picked["patch"]["full"] == 186700000)
+            check("更新包的 from 对不上时退回完整包",
+                  picked["wrongFrom"]["kind"] == "full" and picked["wrongFrom"]["size"] == 186700000)
+            check("Release 里没有更新包时用完整包", picked["noPatch"]["kind"] == "full")
+
     step("§5.5 三个真机断言在别处（不是漏了）")
     e2e = ROOT / "tools" / "e2e_update.py"
     check("存在端到端实测脚本", e2e.exists(), str(e2e.relative_to(ROOT)))
