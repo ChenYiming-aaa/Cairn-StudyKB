@@ -11,6 +11,7 @@ import Badge from '../ui/Badge.vue'
 import Button from '../ui/SpringButton.vue'
 import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import Skeleton from '../ui/Loading.vue'
 import { shortTime } from '../utils/format'
 import { usable } from '../utils/components'
 
@@ -536,8 +537,19 @@ watch(question, () => {
 
       <!-- 原文命中 -->
       <template v-else>
-        <div v-if="hitsLoading" class="skeletons">
-          <div v-for="i in 4" :key="i" class="skeleton" style="height: 46px" />
+        <!-- 命中结果还没到时排四条与 .hit 同构的占位：标题行 + 两行摘要。
+            原来是一条 46px 的通栏灰块，内容到了会整块塌成四张卡 —— 等的时候看不出
+            这里将要出现的是「一列带标题的片段」 -->
+        <div v-if="hitsLoading" class="skeletons" role="status">
+          <span class="sr-only">正在检索原文</span>
+          <div v-for="i in 4" :key="i" class="skeleton-hit">
+            <div class="skeleton-hit-head">
+              <Skeleton variant="text" width="42%" :index="i" />
+              <Skeleton variant="text" width="48px" height="10px" :index="i" />
+            </div>
+            <Skeleton variant="text" width="94%" :index="i" />
+            <Skeleton variant="text" width="72%" :index="i" />
+          </div>
         </div>
 
         <p v-else-if="hitsError" class="state-error">{{ hitsError }}</p>
@@ -593,7 +605,16 @@ watch(question, () => {
         <button class="btn btn-sm" type="button" @click="toggleHistory">关闭</button>
       </header>
 
-      <p v-if="historyLoading" class="state-empty">加载中…</p>
+      <!-- 历史还没到时排三条与 .hist-item 同构的占位：问句 + 预览 + 时间。
+           抽屉高度不跟着加载跳，读起来是「记录马上就来」而不是「抽屉是空的」 -->
+      <div v-if="historyLoading" class="hist-skeletons" role="status">
+        <span class="sr-only">正在加载问答历史</span>
+        <div v-for="i in 3" :key="i" class="hist-skeleton">
+          <Skeleton variant="text" width="86%" :index="i" />
+          <Skeleton variant="text" width="64%" height="10px" :index="i" />
+          <Skeleton variant="text" width="34%" height="10px" :index="i" />
+        </div>
+      </div>
       <p v-else-if="historyError" class="state-error">{{ historyError }}</p>
       <p v-else-if="!historyItems.length" class="state-empty">
         还没有问答记录，问一次就会出现在这里
@@ -883,6 +904,38 @@ watch(question, () => {
   flex-direction: column;
   gap: var(--space-2);
   margin-top: var(--space-4);
+}
+
+/* 与 .hit 同一套外框（1px 边 + radius-sm + 同色底），只是里面是骨架条 */
+.skeleton-hit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-bg-1);
+}
+
+.skeleton-hit-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 与 .hist-item 同高的三条：padding space-3、行距 4px */
+.hist-skeletons {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-2);
+}
+
+.hist-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3);
 }
 
 /* ── 问答历史（T3.12）──────────────────────────── */

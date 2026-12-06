@@ -9,6 +9,7 @@ import { useUi } from '../composables/useUi'
 import AnimatedTabs from '../ui/AnimatedTabs.vue'
 import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import Skeleton from '../ui/Loading.vue'
 import { shortTime } from '../utils/format'
 import { TYPE_LABELS, answerText } from '../utils/quiz'
 
@@ -268,7 +269,17 @@ onMounted(loadDue)
         </button>
       </div>
 
-      <p v-if="loading" class="panel-note pad">加载中…</p>
+      <!-- 骨架直接长在 .rows 里：.row 本来就是 5 列网格（标签 / 题干 / 出处 / 间隔 / 时间），
+           灰条按同样的列摆，题目到达时只有文字替换掉灰条，没有一行挪位 -->
+      <ul v-if="loading" class="rows" role="status" aria-label="正在加载待复习的题">
+        <li v-for="i in 8" :key="i" class="row sk-row">
+          <Skeleton variant="text" width="28px" height="10px" :index="i" />
+          <Skeleton variant="text" :width="`${52 + (i % 4) * 10}%`" :index="i" />
+          <Skeleton variant="text" width="92px" height="10px" :index="i" />
+          <Skeleton variant="text" width="86px" height="10px" :index="i" />
+          <Skeleton variant="text" width="48px" height="10px" :index="i" />
+        </li>
+      </ul>
       <p v-else-if="error" class="panel-note pad error">{{ error }}</p>
       <div v-else-if="!items.length" class="state">
         <Icon name="review" :size="28" class="state-icon" />
@@ -328,7 +339,15 @@ onMounted(loadDue)
           <button class="btn btn-sm" type="button" @click="loadWrong">刷新</button>
         </span>
       </div>
-      <p v-if="wrongLoading" class="panel-note pad">加载中…</p>
+      <ul v-if="wrongLoading" class="rows" role="status" aria-label="正在加载错题">
+        <li v-for="i in 8" :key="i" class="row sk-row">
+          <Skeleton variant="text" width="28px" height="10px" :index="i" />
+          <Skeleton variant="text" :width="`${52 + (i % 4) * 10}%`" :index="i" />
+          <Skeleton variant="text" width="92px" height="10px" :index="i" />
+          <Skeleton variant="text" width="86px" height="10px" :index="i" />
+          <Skeleton variant="text" width="48px" height="10px" :index="i" />
+        </li>
+      </ul>
       <p v-else-if="wrongError" class="panel-note pad error">{{ wrongError }}</p>
       <div v-else-if="!wrongItems.length" class="state">
         <Icon name="review" :size="28" class="state-icon" />
@@ -365,7 +384,15 @@ onMounted(loadDue)
         <button class="btn btn-sm" type="button" @click="loadPending">刷新</button>
       </div>
 
-      <p v-if="pendingLoading" class="panel-note pad">加载中…</p>
+      <ul v-if="pendingLoading" class="rows" role="status" aria-label="正在加载待人工判断的题">
+        <li v-for="i in 5" :key="i" class="row sk-row">
+          <Skeleton variant="text" width="28px" height="10px" :index="i" />
+          <Skeleton variant="text" :width="`${52 + (i % 4) * 10}%`" :index="i" />
+          <Skeleton variant="text" width="92px" height="10px" :index="i" />
+          <Skeleton variant="text" width="86px" height="10px" :index="i" />
+          <Skeleton variant="text" width="48px" height="10px" :index="i" />
+        </li>
+      </ul>
       <p v-else-if="pendingError" class="panel-note pad error">{{ pendingError }}</p>
       <div v-else-if="!pendingItems.length" class="state">
         <Icon name="alert" :size="28" class="state-icon" />
@@ -532,6 +559,15 @@ onMounted(loadDue)
 
 .row:hover {
   background: var(--c-bg-2);
+}
+
+/* 骨架行不跟着鼠标高亮、也不按 baseline 对齐（灰条没有文字基线，会各自贴底） */
+.row.sk-row {
+  align-items: center;
+}
+
+.row.sk-row:hover {
+  background: none;
 }
 
 .row-tag {

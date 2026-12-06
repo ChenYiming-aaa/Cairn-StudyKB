@@ -11,6 +11,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import { useLocate } from '../../composables/useFocus'
 import { usePageData } from '../../composables/usePageData'
+import SkeletonLines from '../../ui/SkeletonLines.vue'
 import { scrollBehavior } from '../../utils/motion'
 
 const props = defineProps({
@@ -124,7 +125,15 @@ watch(outline, async () => {
     </div>
 
     <p v-if="error" class="state">{{ error }}</p>
-    <p v-else-if="loading" class="state">正在取这一页…</p>
+    <!-- 这一页的标题 + 几条要点，与真实版式同一节奏（标题粗、要点短一截） -->
+    <SkeletonLines
+      v-else-if="loading"
+      class="slide-skeleton"
+      :lines="6"
+      :widths="['52%', '92%', '84%', '78%', '88%', '40%']"
+      gap="var(--space-3)"
+      label="正在取这一页的文字"
+    />
     <div v-else-if="outline.title || outline.blocks.length || outline.notes" ref="box" class="slide">
       <h3 v-if="outline.title" class="slide-title">{{ outline.title }}</h3>
       <template v-for="(block, index) in outline.blocks" :key="index">
@@ -239,6 +248,11 @@ watch(outline, async () => {
   margin: var(--space-3) 0;
   font-size: var(--fs-sm);
   color: var(--c-text-3);
+}
+
+/* 骨架贴着幻灯片正文的起点，不与翻页条之间多留一段空 */
+.slide-skeleton {
+  margin-top: var(--space-2);
 }
 
 .hint {

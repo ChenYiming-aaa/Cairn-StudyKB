@@ -15,6 +15,7 @@
 import { computed, nextTick, ref } from 'vue'
 
 import Icon from '../ui/Icon.vue'
+import Skeleton from '../ui/Loading.vue'
 import CategorySection from './filters/CategorySection.vue'
 import SidebarRail from './filters/SidebarRail.vue'
 import StatusFilter from './filters/StatusFilter.vue'
@@ -157,10 +158,15 @@ function focusSection(which) {
 
       <StatusFilter :counts="counts" :active="status" @all="onAll" @pick="onStatus" />
 
-      <div v-if="loading && !categories.length" class="side-loading">
-        <div class="skeleton" style="width: 80%" />
-        <div class="skeleton" style="width: 62%" />
-        <div class="skeleton" style="width: 72%" />
+      <!-- 骨架与分类行同构：三角位（18px）+ 名字条 + 计数条。
+           原来是三根不同宽度的通栏灰条，读起来像一段正文而不是「马上要出现的一列分类」 -->
+      <div v-if="loading && !categories.length" class="side-loading" role="status">
+        <span class="sr-only">正在加载分类</span>
+        <div v-for="i in 6" :key="i" class="side-loading-row">
+          <Skeleton variant="text" width="18px" height="10px" :index="i" />
+          <Skeleton variant="text" :width="`${58 + (i % 3) * 9}%`" :index="i" />
+          <Skeleton variant="text" width="20px" height="10px" :index="i" />
+        </div>
       </div>
 
       <div v-else-if="!categories.length" class="side-empty">
@@ -248,6 +254,16 @@ function focusSection(which) {
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-2);
+}
+
+/* 一行 = 三角位 + 名字 + 计数，与 CategorySection 的 .cat-row 同一套排布。
+   行高按真实分类行（28px）给，骨架换成内容时这一屏不跳。 */
+.side-loading-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-2);
 }
 
 .side-empty {

@@ -11,6 +11,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 import { api, friendlyMessage } from '../../../api/client'
+import SkeletonLines from '../../../ui/SkeletonLines.vue'
 import { scrollBehavior } from '../../../utils/motion'
 
 const props = defineProps({
@@ -86,7 +87,14 @@ watch(lines, () => {
 
 <template>
   <div ref="box" class="text">
-    <p v-if="loading" class="state">正在取这一页…</p>
+    <!-- 与正文同一节奏：14px/1.9 的行，骨架 12px 条 + 14px 行距，字到了不重排 -->
+    <SkeletonLines
+      v-if="loading"
+      class="text-skeleton"
+      :lines="9"
+      gap="14px"
+      label="正在取这一页的文字"
+    />
     <p v-else-if="error" class="state">{{ error }}</p>
     <template v-else-if="lines.length">
       <p
@@ -135,5 +143,10 @@ watch(lines, () => {
   margin: var(--space-3) 0;
   font-size: var(--fs-sm);
   color: var(--c-text-3);
+}
+
+/* 骨架顶部留出与第一行正文同样的起始位置（.state 是 space-3 上边距的替代） */
+.text-skeleton {
+  margin-top: var(--space-2);
 }
 </style>

@@ -21,6 +21,7 @@ import { useToast } from '../../composables/useToast'
 import { useUi } from '../../composables/useUi'
 import { badge, installed } from '../../utils/components'
 import { fileSize } from '../../utils/format'
+import Skeleton from '../../ui/Loading.vue'
 
 const toast = useToast()
 // 6-4：安装开始后由全局看门人接管轮询 —— 设置窗口关掉也照样会通知
@@ -144,7 +145,19 @@ onBeforeUnmount(() => {
 
     <p v-if="isDemo" class="demo-note">演示版不能装组件，桌面版可以</p>
 
-    <p v-if="loading" class="state">正在读组件状态…</p>
+    <!-- 三张与 .card 同外框的占位：名字 + 体积 + 一句说明 + 按钮位。
+         这一页要读本机组件状态，慢的时候页面会整块空着 -->
+    <ul v-if="loading" class="cards" role="status" aria-label="正在读取组件状态">
+      <li v-for="i in 3" :key="i" class="card sk-card">
+        <div class="card-head">
+          <Skeleton variant="text" width="86px" height="14px" :index="i" />
+          <span class="sk-right"><Skeleton variant="text" width="48px" height="10px" :index="i" /></span>
+        </div>
+        <Skeleton variant="text" width="94%" :index="i" />
+        <Skeleton variant="text" width="66%" :index="i" />
+        <Skeleton variant="text" width="72px" height="26px" :index="i" />
+      </li>
+    </ul>
     <p v-else-if="loadError" class="state bad">{{ loadError }}</p>
 
     <ul v-else class="cards">
@@ -309,6 +322,17 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
+}
+
+/* 骨架卡：真实卡里是「标题行 / 说明 / 进度或按钮」三段，竖向同距 */
+.card.sk-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sk-right {
+  margin-left: auto;
 }
 
 .name {

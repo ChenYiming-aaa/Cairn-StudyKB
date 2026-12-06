@@ -282,29 +282,12 @@
   color: var(--c-danger-ink);
 }
 
-/* ══ 骨架：统一成同一道微光，组件不再各写一份渐变 ══ */
-.skeleton {
-  border-radius: 4px;
-  background: var(--c-bg-2);
-  background-image: linear-gradient(
-    90deg,
-    var(--c-bg-2) 0%,
-    var(--c-skeleton) 50%,
-    var(--c-bg-2) 100%
-  );
-  background-size: 220% 100%;
-  animation: shell-skel 1.2s var(--ease-linear) infinite;
-}
-
-@keyframes shell-skel {
-  from {
-    background-position: 120% 0;
-  }
-
-  to {
-    background-position: -120% 0;
-  }
-}
+/* ══ 骨架：唯一的全局定义在 app.css（.skeleton），这里不再覆盖 ══ */
+/* 2026-12-06：这一层原本也定义了一份 .skeleton（background-position 扫光），
+   但它排在 app.css 之后 → 覆盖掉底色与圆角、却留下 app.css 的 ::after 扫光，
+   于是每个骨架同时跑两道动画（元素自身一道、伪元素一道）。
+   界面里的骨架现在统一走 ui/Loading.vue，全局类只留给「临时手写一个占位」的场合，
+   定义只保留 app.css 那一份。 */
 
 /* ══ 进度条与转圈：颜色对齐主色 ══ */
 .meter::-webkit-progress-value,
@@ -400,11 +383,6 @@ input[type='radio'] {
 
 /* ══ 减弱动效 ══ */
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
-    background: var(--c-bg-2);
-  }
-
   .btn:active:not(:disabled) {
     transform: none;
   }

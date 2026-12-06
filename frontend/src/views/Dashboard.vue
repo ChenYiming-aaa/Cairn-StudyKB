@@ -6,6 +6,7 @@ import { api, friendlyMessage } from '../api/client'
 import ContributionGraph from '../components/dashboard/ContributionGraph.vue'
 import Button from '../ui/SpringButton.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import Skeleton from '../ui/Loading.vue'
 
 /**
  * 仪表盘（T5.4）。数字全部来自 `/api/stats/today`，热力图来自
@@ -83,7 +84,29 @@ onMounted(load)
       <Button size="sm" :loading="loading" @click="load">刷新</Button>
     </PageHeader>
 
-    <p v-if="loading" class="note">加载中…</p>
+    <!-- 骨架按真实版面铺：上面四张数卡（标签 + 数字 + 说明），下面整条热力图与分类分布。
+         原来是一句「加载中…」，数据到达时整页重排两次（先出卡、再出热力图） -->
+    <div v-if="loading" class="grid" role="status" aria-label="正在加载仪表盘">
+      <div v-for="i in 4" :key="i" class="card">
+        <Skeleton variant="text" width="46%" height="10px" :index="i" />
+        <Skeleton variant="text" width="58%" height="24px" :index="i" />
+        <Skeleton variant="text" width="76%" height="10px" :index="i" />
+      </div>
+      <div class="card sk-wide">
+        <Skeleton variant="text" width="52px" height="10px" :index="5" />
+        <Skeleton variant="block" height="96px" :index="5" class="sk-heat" />
+      </div>
+      <!-- 分类分布是「名称 / 条 / 计数」三列（.cat 的 grid 是 120px / 1fr / 36px），
+           灰条按同样三列摆，八行高度与真实分布一致，卡片不会在数据到达时抽长 -->
+      <div class="card sk-wide sk-cats">
+        <Skeleton variant="text" width="52px" height="10px" :index="6" />
+        <div v-for="i in 8" :key="i" class="sk-cat-row">
+          <Skeleton variant="text" width="72%" height="10px" :index="i" />
+          <Skeleton variant="text" :width="`${45 + (i % 4) * 15}%`" height="8px" :index="i" />
+          <Skeleton variant="text" width="12px" height="10px" :index="i" />
+        </div>
+      </div>
+    </div>
     <p v-else-if="error" class="note error">{{ error }}</p>
 
     <div v-else-if="today" class="grid">
@@ -194,6 +217,29 @@ onMounted(load)
 
 .card.link {
   cursor: pointer;
+}
+
+/* 热力图与分类分布都是通栏（真实版面上 .heat-card 与 .cat-card 也各占满一行），
+   骨架跟着占满，数据到达时这两块只换内容、不换位置 */
+.sk-wide {
+  grid-column: 1 / -1;
+}
+
+.sk-cats {
+  gap: var(--space-2);
+}
+
+/* 分类骨架行：与 .cat 同一套三列（120px / 剩余 / 36px）与同一行距 */
+.sk-cat-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 热力图占位与真实热力图之间留出卡片标签那一行的距离 */
+.sk-heat {
+  margin-top: var(--space-2);
 }
 
 .card.link:hover {

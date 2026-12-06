@@ -9,6 +9,7 @@
 import { computed, onMounted } from 'vue'
 
 import { useSettings } from '../../composables/useSettings'
+import Skeleton from '../../ui/Loading.vue'
 import ProviderForm from './ProviderForm.vue'
 import TaskMatrix from './TaskMatrix.vue'
 
@@ -63,7 +64,16 @@ onMounted(() => load())
 
 <template>
   <div class="tab">
-    <p v-if="loading && !settings" class="state">正在读取配置…</p>
+    <!-- 与「当前生效」那张卡同框同排：一行一个用途（用途 / 模型 / 力度）。
+         配置读完就替换掉这几行，卡片位置不动 -->
+    <div v-if="loading && !settings" class="now sk-now" role="status" aria-label="正在读取配置">
+      <Skeleton variant="text" width="52px" height="10px" :index="0" />
+      <div v-for="i in 3" :key="i" class="sk-now-row">
+        <Skeleton variant="text" width="64px" height="10px" :index="i" />
+        <Skeleton variant="text" width="128px" height="10px" :index="i" />
+        <span class="sk-push"><Skeleton variant="text" width="44px" height="10px" :index="i" /></span>
+      </div>
+    </div>
     <p v-else-if="error" class="state bad">{{ error }}</p>
 
     <template v-else-if="settings">
@@ -125,6 +135,23 @@ onMounted(() => load())
   border: 1px solid var(--c-primary-border);
   border-radius: var(--radius-md);
   background: var(--c-primary-soft);
+}
+
+/* 骨架沿用「当前生效」这张卡的底色与内边距：读到的配置本来就落在这个框里 */
+.now.sk-now {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sk-now-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.sk-push {
+  margin-left: auto;
 }
 
 .now-head {

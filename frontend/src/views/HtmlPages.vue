@@ -11,6 +11,7 @@ import Badge from '../ui/Badge.vue'
 import Button from '../ui/SpringButton.vue'
 import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import Skeleton from '../ui/Loading.vue'
 import { fileSize, shortTime } from '../utils/format'
 
 /**
@@ -199,9 +200,17 @@ onMounted(() => {
             </div>
           </div>
 
-          <ul v-if="!listError" class="picker-list">
-            <li v-if="loading" class="picker-empty">加载中…</li>
-            <li v-else-if="!items.length" class="picker-empty">
+          <!-- 内容还没到时先铺六行：勾选框 + 标题条 + 分类条，与 .pick-row 同一套排布。
+               等一下就要在这里勾选，灰条直接长成「可勾选的行」，比一句「加载中…」更像这一栏该有的样子 -->
+          <ul v-if="loading" class="picker-list" role="status" aria-label="正在加载内容">
+            <li v-for="i in 6" :key="i" class="pick-row sk-row">
+              <Skeleton variant="text" width="15px" height="15px" :index="i" />
+              <Skeleton variant="text" :width="`${56 + (i % 3) * 12}%`" :index="i" />
+              <Skeleton variant="text" width="40px" height="10px" :index="i" />
+            </li>
+          </ul>
+          <ul v-else-if="!listError" class="picker-list">
+            <li v-if="!items.length" class="picker-empty">
               <!-- 搜了词却没结果时不能说「还没有内容」：库里可能有一堆，
                    只是标题里没这个词（这个框只搜标题） -->
               <span v-if="keyword">标题里没有「{{ keyword }}」。换个词，或者<button class="link-btn" type="button" @click="router.push('/ask')">去检索正文</button></span>
@@ -297,7 +306,13 @@ onMounted(() => {
         <span>已生成的学习页</span>
         <Button size="sm" @click="historyOpen = false">关闭</Button>
       </header>
-      <p v-if="historyLoading" class="drawer-note">加载中…</p>
+      <!-- 与 .drawer-item 同构：标题条 + 一行说明。抽屉宽 320px，一句话占位会让它看起来是空的 -->
+      <ul v-if="historyLoading" class="drawer-list" role="status" aria-label="正在加载已生成的学习页">
+        <li v-for="i in 3" :key="i" class="drawer-item sk-drawer">
+          <Skeleton variant="text" width="74%" :index="i" />
+          <Skeleton variant="text" width="52%" height="10px" :index="i" />
+        </li>
+      </ul>
       <p v-else-if="historyError" class="drawer-note error">{{ historyError }}</p>
       <p v-else-if="!historyItems.length" class="drawer-note">还没有生成过学习页</p>
       <ul v-else class="drawer-list">
@@ -418,6 +433,12 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--c-text-1);
+}
+
+/* 骨架行：第二根灰条吃掉剩余宽度（真实行由 .pick-title 的 flex:1 撑开），
+   勾选框位置与真实行同为 15px */
+.pick-row.sk-row > :nth-child(2) {
+  flex: 1;
 }
 
 .pick-tag {
@@ -632,6 +653,18 @@ onMounted(() => {
   align-items: stretch;
   gap: var(--space-1);
   border-radius: var(--radius-sm);
+}
+
+/* 骨架行：与 .drawer-main 同一个内边距、同一条两行骨架（标题 + 说明），
+   抽屉里没有可点的地方，所以不给悬停底色 */
+.drawer-item.sk-drawer {
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-2);
+}
+
+.drawer-item.sk-drawer:hover {
+  background: none;
 }
 
 .drawer-item:hover {

@@ -13,6 +13,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import { useLocate } from '../../composables/useFocus'
 import { usePageData } from '../../composables/usePageData'
+import SkeletonLines from '../../ui/SkeletonLines.vue'
 import { scrollBehavior } from '../../utils/motion'
 import { restoreScroll, saveScroll, scrollKey } from '../../utils/scrollMemory'
 
@@ -102,7 +103,14 @@ const lowCount = computed(() => lines.value.filter((line) => line.low).length)
         <!-- 点了引用、行也没标出来：说清楚是「没找到」而不是「引用不准」 -->
         <p v-if="missed" class="state">这次没定位到引用那一段，可能这段字没被认出来。</p>
         <p v-if="error" class="state">{{ error }}</p>
-        <p v-else-if="loading" class="state">正在取识别结果…</p>
+        <!-- 识别结果是一列行文字，骨架按同样的行高铺，认完直接替换 -->
+        <SkeletonLines
+          v-else-if="loading"
+          class="text-skeleton"
+          :lines="10"
+          gap="14px"
+          label="正在取识别结果"
+        />
         <template v-else-if="lines.length">
           <p
             v-for="(line, index) in lines"
@@ -213,5 +221,9 @@ const lowCount = computed(() => lines.value.filter((line) => line.low).length)
   margin: var(--space-3) 0;
   font-size: var(--fs-sm);
   color: var(--c-text-3);
+}
+
+.text-skeleton {
+  margin-top: var(--space-2);
 }
 </style>

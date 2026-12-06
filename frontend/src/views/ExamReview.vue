@@ -7,6 +7,7 @@ import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
 import Button from '../ui/SpringButton.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import Skeleton from '../ui/Loading.vue'
 import { answerLetters, answerLost, fewOptions, filledOptions, isAnswerEmpty } from '../utils/examRules'
 import { TYPE_LABELS, letterOf } from '../utils/quiz'
 
@@ -501,7 +502,37 @@ async function commit() {
       >{{ saving ? '正在导入…' : importLabel }}</Button>
     </PageHeader>
 
-    <p v-if="phase === 'loading'" class="state">正在读这份试卷的题目…</p>
+    <!-- 读题期间按真实版面摆骨架：左边页图 + 翻页条，右边一列题目卡。
+         这一步要十来秒（模型逐题读），一句「正在读…」看不出还要等多久，也看不出等的是什么 -->
+    <div v-if="phase === 'loading'" class="spread" role="status" aria-label="正在读这份试卷的题目">
+      <aside class="shots">
+        <div class="shots-bar">
+          <Skeleton variant="text" width="56px" height="24px" :index="0" />
+          <Skeleton variant="text" width="92px" height="10px" :index="0" />
+          <Skeleton variant="text" width="56px" height="24px" :index="0" />
+        </div>
+        <div class="shot sk-shot">
+          <Skeleton variant="block" width="100%" height="100%" :index="0" />
+        </div>
+      </aside>
+
+      <section class="cards">
+        <div class="cards-bar">
+          <Skeleton variant="text" width="180px" height="10px" :index="0" />
+        </div>
+        <article v-for="i in 3" :key="i" class="card">
+          <div class="card-head">
+            <Skeleton variant="text" width="46px" height="24px" :index="i" />
+            <Skeleton variant="text" width="72px" height="24px" :index="i" />
+            <span class="spacer" />
+            <Skeleton variant="text" width="40px" height="10px" :index="i" />
+          </div>
+          <Skeleton variant="text" width="92%" :index="i" />
+          <Skeleton variant="text" width="76%" :index="i" />
+          <Skeleton variant="text" width="66%" :index="i" />
+        </article>
+      </section>
+    </div>
 
     <div v-else-if="phase === 'error'" class="state">
       <p>{{ error }}</p>
@@ -829,6 +860,12 @@ async function commit() {
   border: 1px solid var(--c-border);
   border-radius: var(--radius-sm);
   background: var(--c-bg-1);
+}
+
+/* 页图占位：整块灰面撑满图框（真实页图也是铺满这一格），不滚动也不留白边 */
+.shot.sk-shot {
+  padding: var(--space-2);
+  display: flex;
 }
 
 .shot img {

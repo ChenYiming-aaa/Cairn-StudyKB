@@ -10,6 +10,7 @@ import { useLayout } from '../composables/useLayout'
 import { useToast } from '../composables/useToast'
 import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import Skeleton from '../ui/Loading.vue'
 import { DIFFICULTY_LABELS, TYPE_LABELS } from '../utils/quiz'
 
 /**
@@ -427,7 +428,15 @@ onMounted(async () => {
               placeholder="搜标题…"
               @keydown.enter="loadItems"
             />
-            <p v-if="loading" class="cfg-note">加载中…</p>
+            <!-- 材料还没列出来时先铺六行同构占位：标题条 + 分类条。
+                 这一栏只有 220px 高，用一句话占位时右边出题区看起来是空的，
+                 用户会以为「没材料可出题」 -->
+            <ul v-if="loading" class="item-list" role="status" aria-label="正在加载内容">
+              <li v-for="i in 6" :key="i" class="item-row sk-row">
+                <Skeleton variant="text" :width="`${58 + (i % 3) * 12}%`" :index="i" />
+                <Skeleton variant="text" width="40px" height="10px" :index="i" />
+              </li>
+            </ul>
             <p v-else-if="listError" class="cfg-note error">{{ listError }}</p>
             <!-- 空态：一句现状 + 一个能点的出口（L 组）。只说「到知识库去」而不给按钮，
                  等于让用户自己找路 —— 与列表空态（已有采集按钮）的句式对齐 -->
@@ -722,6 +731,16 @@ onMounted(async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 骨架行：标题条吃掉剩余宽度（真实行里是 .item-title 的 flex:1 把分类推到右边），
+   灰条没有文字基线，对齐改中心 */
+.item-row.sk-row {
+  align-items: center;
+}
+
+.item-row.sk-row > :first-child {
+  flex: 1;
 }
 
 .item-cat {

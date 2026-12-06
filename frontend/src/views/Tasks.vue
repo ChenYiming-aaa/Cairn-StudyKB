@@ -8,6 +8,7 @@ import { useUi } from '../composables/useUi'
 import Button from '../ui/SpringButton.vue'
 import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import Skeleton from '../ui/Loading.vue'
 import { shortTime } from '../utils/format'
 
 /**
@@ -251,7 +252,20 @@ onBeforeUnmount(() => {
 
     <p v-if="errorText" class="error">{{ errorText }}</p>
 
-    <p v-if="loading" class="empty">加载中…</p>
+    <!-- 任务还没到时先铺满一屏与 .row 同构的占位：状态徽标 + 类型 + 进度 + 按钮 + 时间。
+         原来是页面上一句「加载中…」，任务到达时整屏从一句话变成一列行，视线要重新找位置 -->
+    <ul v-if="loading" class="rows" role="status" aria-label="正在加载任务">
+      <li v-for="i in 5" :key="i" class="row">
+        <div class="row-main">
+          <Skeleton variant="text" width="52px" height="20px" :index="i" />
+          <Skeleton variant="text" :width="`${56 + (i % 3) * 12}px`" :index="i" />
+          <Skeleton variant="text" width="30px" height="10px" :index="i" />
+          <div class="grow" />
+          <Skeleton variant="text" width="56px" height="26px" :index="i" />
+          <Skeleton variant="text" width="44px" height="10px" :index="i" />
+        </div>
+      </li>
+    </ul>
     <div v-else-if="!tasks.length" class="state">
       <Icon name="inbox" :size="28" class="state-icon" />
       <p class="state-title">还没有任务</p>

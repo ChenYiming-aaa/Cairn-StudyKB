@@ -11,6 +11,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import { highlightIn } from '../../composables/useFocus'
 import { usePageData } from '../../composables/usePageData'
+import SkeletonLines from '../../ui/SkeletonLines.vue'
 import { restoreScroll, saveScroll, scrollKey } from '../../utils/scrollMemory'
 
 const props = defineProps({
@@ -66,7 +67,14 @@ watch(
 <template>
   <div ref="root" class="docx-view">
     <p v-if="error" class="state">{{ error }}</p>
-    <p v-else-if="loading" class="state">正在打开这份文件…</p>
+    <!-- 长文按正文节奏排：行宽 74ch 与 .doc 同一条，字到了不会横向跳 -->
+    <SkeletonLines
+      v-else-if="loading"
+      class="doc-skeleton"
+      :lines="12"
+      gap="14px"
+      label="正在打开这份文件"
+    />
     <div v-else-if="html" ref="doc" class="doc" v-html="html" />
     <pre v-else-if="text" class="fallback">{{ text }}</pre>
     <p v-else class="state">这份文件还没读出内容。</p>
@@ -161,5 +169,11 @@ watch(
   margin: var(--space-3) 0;
   font-size: var(--fs-sm);
   color: var(--c-text-3);
+}
+
+/* 骨架与 .doc 同一个行宽上限，正文到达时左右边界不变 */
+.doc-skeleton {
+  max-width: 74ch;
+  margin-top: var(--space-2);
 }
 </style>
