@@ -340,6 +340,10 @@ onMounted(() => {
   flex-direction: column;
   padding: var(--space-4) var(--space-6) var(--space-4);
   background: var(--c-bg-0);
+  /* 与问答页同一节奏：抽屉出场时内容列滑开 350ms，而不是瞬间跳到让位后的宽度。
+     两页抽屉是同一个组件、同一段淡入，差别只剩这一条 —— 少了它，学习页的历史
+     看起来像「闪出来」，问答页才是「切出来」（2026-12-06 统一） */
+  transition: padding-right var(--dur-slow) var(--ease-out);
 }
 
 .html-body {
