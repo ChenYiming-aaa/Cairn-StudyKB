@@ -18,11 +18,11 @@
 5. 修好复习页签的间距
 6. 清空与删除改用图标
 
-升级：设置 → 关于 → 检查更新
+升级：设置 → 关于 → 检查更新；v0.5.5 请手动下 from-0.5.5 的那个更新包
 
 数据：数据目录不动，可装回上一版
 
-安装包：更新包 24.9 MB / 完整包 186.7 MB，sha256 见附件
+安装包：更新包 24.9 MB（from 0.5.5 / 0.5.6 各一个）/ 完整包 186.7 MB，sha256 见附件
 ```
 
 ## 3. 维护者备注（不贴 Release）
@@ -61,7 +61,13 @@ css `index-CCfMMf1Y.css` **166.37 kB（gzip 24.97 kB）**，v0.5.6 是 165.50 kB
 `SCHEMA_VERSION` 未变（仍 6），无迁移、无新表、无端点增删。装回 v0.5.6 无障碍。
 
 更新包沿用 v0.5.6 的已知限制（`M8 §4.5`）：卸载信息里的版本号仍是旧的；没有回滚（中途失败重跑完整包即可）；
-只对「上一版 → 这一版」有效。**停在 v0.5.6 的用户这次能直接用上更新包**（选包代码从 v0.5.6 起才有）。
+只对「打包时指定的那一版 → 这一版」有效，包名 `-from-<旧版本>-patch.exe`。
+
+本版同时给了 **`from-0.5.5`** 和 **`from-0.5.6`** 两个更新包（2026-12-06 补）：停在 v0.5.6 的用户
+检查更新就能自动挑中；停在 **v0.5.5** 的用户那一版客户端**还没有选包代码**（`patchFor` 从 v0.5.6 起才有），
+自动更新只会下完整包 —— 所以 `from-0.5.5` 那个是给手动下载用的，而他们的安装目录可能是自定义的
+（本机就是 `D:\知识库\Cairn`），所以补丁包加了自定位：没有 `/D=` 时从卸载项的 `UninstallString`
+反推安装目录，找不到才退回默认目录（`make_patch.py` 生成的 `.onInit`）。
 
 ### 3.6 验收
 
@@ -79,6 +85,12 @@ css `index-CCfMMf1Y.css` **166.37 kB（gzip 24.97 kB）**，v0.5.6 是 165.50 kB
   1723 个文件缺 0 多 0，其中 1722 个逐字节一致，`Cairn.exe` 是唯一差异（按设计跳过）；
   装完的后端起在 8805 端口报 `{"version":"0.5.7","commit":"171d6d3"}`，`resources/web/assets/`
   里已经是 `index-B3W1sjOD.js`。
+- **`from-0.5.5` 更新包同样端到端跑过**：复制 `release-v0.5.5/win-unpacked` 当已安装目录，
+  `/S /D=<该目录>` 装 **3.3 s** → 1723 个文件缺 0 多 0，只有 `Cairn.exe` 不同；
+  起包内后端报 `{"version":"0.5.7","commit":"171d6d3"}`，入口就是 `index-B3W1sjOD.js`。
+- **补丁包自定位**（不带 `/D=` 双击的情形）单独验过：把生成的 `.onInit` 抽出来编成只写一个文本文件的
+  探针 exe，静默运行后它解出 `D:\知识库\Cairn`（本机自定义安装目录），与注册表卸载项一致；
+  带 `/D=` 时该段整段跳过（同一个 exe 装进临时目录，文件落在临时目录而不是真实安装目录）。
 
 ### 3.7 包内冒烟
 
@@ -92,16 +104,18 @@ css `index-CCfMMf1Y.css` **166.37 kB（gzip 24.97 kB）**，v0.5.6 是 165.50 kB
 | `/assets/pdf.worker.min-CIqJB0yW.mjs` | 200 `text/javascript; charset=utf-8` |
 | `/assets/index-B3W1sjOD.js` | 200（且能搜到新代码里的 `sk-cat-row`，确认装进去的是这一版） |
 
-### 3.8 两个包
+### 3.8 三个包
 
 | 文件 | 体积 | sha256 |
 |---|---|---|
 | `Cairn-0.5.7-setup.exe` | **186,724,348 B**（186.7 MB） | `3a8dcfbe673d8acb311b53bfdd9d99ed4bc472864125caf744c5190809c6325d` |
-| `Cairn-0.5.7-from-0.5.6-patch.exe` | **24,922,652 B**（24.9 MB） | `003d5c080d3407f127175705c6b80adbffed385c3d8cb9aa04b275bb088f6792` |
+| `Cairn-0.5.7-from-0.5.6-patch.exe` | **24,923,845 B**（24.9 MB） | `bc9b2f8dcea8deb1…`（见 `.sha256`） |
+| `Cairn-0.5.7-from-0.5.5-patch.exe` | **24,923,134 B**（24.9 MB） | `9652625f6790f550…`（见 `.sha256`） |
 
-更新包只含 6 个文件（`resources/app.asar`、`resources/web/index.html`、两个新前端资源、
+两个更新包都只含 6 个文件（`resources/app.asar`、`resources/web/index.html`、两个新前端资源、
 `resources/backend/cairn-backend.exe` 与 `_internal/base_library.zip`），删掉 2 个旧资源；
 `Cairn.exe` 只差 2/60995 个 4 KB 块（PE 版本资源），按设计跳过。
+体积与 `from` 版本几乎无关 —— 差异全在体积大的那两个文件（后端 exe 与 `base_library.zip`）始终在列表里。
 
 ### 3.9 tag 与源码对应
 
