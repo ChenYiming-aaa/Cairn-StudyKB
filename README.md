@@ -20,7 +20,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey.svg" alt="Platform">
-  <img src="https://img.shields.io/badge/version-0.5.8-green.svg" alt="Version">
+  <img src="https://img.shields.io/badge/version-0.5.9-green.svg" alt="Version">
   <a href="https://github.com/ChenYiming-aaa/Cairn-StudyKB/actions/workflows/ci.yml"><img src="https://github.com/ChenYiming-aaa/Cairn-StudyKB/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/data-100%25%20local-success.svg" alt="Local first">
 </p>
@@ -175,9 +175,9 @@ PDF 与图片要先装「本地识别」组件才能读字，缺组件时界面�
 
 ## 变更记录
 
-> **v0.5.8（2026-12-06）· 历史抽屉统一成一份**：学习页的历史抽屉改成和检索页同一个组件——宽度、标题字重、「共 N 条」、每行摘要、淡入时长、Esc 关闭全都一致；宽窗打开时内容列让位，不再压住自己的「历史」按钮。
-> 从更早的版本升上来，还会一并拿到 v0.5.7 的版面骨架与统一页头。
-> 安装包 `Cairn-0.5.8-setup.exe`（186.7 MB），更新包 24.9 MB（from 0.5.6 / 0.5.7 各一个），见 [Releases](https://github.com/ChenYiming-aaa/Cairn-StudyKB/releases)。
+> **v0.5.9（2026-12-06）· 开和关走同一段节奏**：抽屉、设置、采集弹窗、试卷校对浮层关掉时不再一帧消失，和打开一样是 140ms 淡出；学习页「内容选择」与练习页「出题配置」收起不再瞬移，和知识库左栏同为 180ms；学习页历史抽屉打开时内容列平滑让位。
+> 从更早的版本升上来，还会一并拿到 v0.5.8 的抽屉统一与 v0.5.7 的版面骨架、统一页头。
+> 安装包 `Cairn-0.5.9-setup.exe`（186.7 MB），更新包 24.9 MB（from 0.5.7 / 0.5.8 各一个），见 [Releases](https://github.com/ChenYiming-aaa/Cairn-StudyKB/releases)。
 
 更早的版本见 [Releases](https://github.com/ChenYiming-aaa/Cairn-StudyKB/releases)。
 
