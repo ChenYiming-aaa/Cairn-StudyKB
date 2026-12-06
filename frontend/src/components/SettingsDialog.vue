@@ -13,6 +13,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { useSettings } from '../composables/useSettings'
 import { useUi } from '../composables/useUi'
+import { closeDialog } from '../utils/dialogFade'
 import AboutTab from './settings/AboutTab.vue'
 import AppearanceTab from './settings/AppearanceTab.vue'
 import DownloadsTab from './settings/DownloadsTab.vue'
@@ -45,8 +46,8 @@ watch(settingsOpen, (open) => {
   const node = dlg.value
   if (!node) return
   if (open && !node.open) node.showModal()
-  // 已经关掉时 close() 是空转，不会重入 onClose
-  else if (!open && node.open) node.close()
+  // 已经关掉时 close() 是空转，不会重入 onClose；关的那一侧先淡出 140ms 再 close()
+  else if (!open && node.open) closeDialog(node)
 })
 
 onBeforeUnmount(() => {
@@ -63,6 +64,7 @@ onBeforeUnmount(() => {
       closedby="any"
       aria-labelledby="settings-title"
       @close="onClose"
+      @cancel.prevent="closeDialog(dlg)"
     >
       <aside class="side">
         <h2 id="settings-title" class="title">设置</h2>
@@ -113,7 +115,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
   /* 进场动效与 ui/Dialog 同一套（原来这里是硬弹出来，全站唯一一个没有过渡的模态） */
-  animation: settings-in var(--dur-overlay) var(--ease-out) both;
+  animation: settings-in var(--dur-overlay) var(--ease-out) backwards;
 }
 
 @keyframes settings-in {

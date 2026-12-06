@@ -11,6 +11,7 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 import Icon from './Icon.vue'
+import { closeDialog } from '../utils/dialogFade'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -39,7 +40,8 @@ watch(
         node.querySelector('input, select, textarea, button:not(.u-dialog-x)')
       if (target && typeof target.focus === 'function') target.focus()
     } else if (node.open) {
-      node.close()
+      // 退场也走 140ms 淡出：直接 close() 会一帧消失，和打开不对称
+      closeDialog(node)
     }
   }
 )
@@ -71,6 +73,7 @@ function onBackdropClick(event) {
     :aria-label="title"
     @close="onNativeClose"
     @click="onBackdropClick"
+    @cancel.prevent="closeDialog(el)"
   >
     <div class="u-dialog-inner">
       <header class="u-dialog-head">

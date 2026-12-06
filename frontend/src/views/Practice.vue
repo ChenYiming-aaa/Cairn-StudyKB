@@ -635,6 +635,12 @@ onMounted(async () => {
   grid-template-columns: var(--w-config) minmax(0, 1fr);
   gap: var(--space-4);
   margin-top: var(--space-4);
+  /* 收起/展开与知识库左栏同一节奏（180ms）；拖动中关掉过渡，否则像在拉橡皮筋 */
+  transition: grid-template-columns var(--dur-enter) ease;
+}
+
+body.is-resizing .body {
+  transition: none;
 }
 
 /* 边框与底色由 SidePanel 给，这里只管滚动与内间距 */

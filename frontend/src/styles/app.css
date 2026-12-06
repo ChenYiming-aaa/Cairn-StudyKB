@@ -147,6 +147,12 @@ body.is-resizing {
     z-index: 20;
     width: var(--w-list);
     box-shadow: var(--shadow-md);
+    /* 这一档列表不在栅格里，宽度变化不经过 .workspace 的过渡，得自己走同一条 */
+    transition: width var(--dur-enter) ease;
+  }
+
+  body.is-resizing .workspace > .list-panel {
+    transition: none;
   }
 }
 
@@ -454,6 +460,18 @@ dialog[open]::backdrop {
   @starting-style {
     background-color: transparent;
   }
+}
+
+/* 关闭中的那一段：`close()` 会立刻把面板从 top layer 摘掉，所以退场要先加这个类，
+   等透明度走完再真的关（见 utils/dialogFade.js）。没有它，打开是 140ms 淡入、
+   关闭是一帧消失，同一块面板两种手感。 */
+dialog.is-closing {
+  opacity: 0;
+  pointer-events: none;
+}
+
+dialog.is-closing::backdrop {
+  background-color: transparent;
 }
 
 /* ── 进度：一律用原生 <progress> ─────────────────────

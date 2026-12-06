@@ -593,7 +593,7 @@ watch(question, () => {
          页面上不残留任何挡住点击的层；开着时按 Esc 或点「关闭」收起。
          外壳与「一行记录」的语法走 ui/SideDrawer.vue，与学习页那份历史是同一个组件 -->
     <SideDrawer
-      v-if="historyOpen"
+      :open="historyOpen"
       title="问答历史"
       :total="historyTotal"
       :items="historyItems"

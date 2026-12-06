@@ -20,7 +20,10 @@ import Icon from './Icon.vue'
 import Skeleton from './Loading.vue'
 import Button from './SpringButton.vue'
 
-defineProps({
+const props = defineProps({
+  // 开着才渲染：关的时候由组件内部那段 <Transition> 先淡出 140ms 再摘节点。
+  // 页面别在外面再包 v-if —— 那样节点会被立刻摘掉，退场动画根本没机会跑。
+  open: { type: Boolean, default: false },
   title: { type: String, required: true },
   // 抽屉的 aria-label，缺省用标题
   label: { type: String, default: '' },
@@ -42,7 +45,7 @@ const emit = defineEmits(['close', 'open', 'remove'])
 // 抽屉没有遮罩（加了连顶栏都点不到），Esc 就是「点外面关掉」的替代。
 // 放组件里而不是各页各写一份：学习页那份原来没接管 Esc，同一个抽屉两种手感。
 function onKeydown(event) {
-  if (event.key === 'Escape') emit('close')
+  if (event.key === 'Escape' && props.open) emit('close')
 }
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
@@ -50,50 +53,52 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <aside class="sd" :aria-label="label || title">
-    <header class="sd-head">
-      <h2 class="sd-title">{{ title }}</h2>
-      <span v-if="total !== null" class="sd-total">共 {{ total }} 条</span>
-      <Button size="sm" @click="$emit('close')">关闭</Button>
-    </header>
+  <Transition name="sd">
+    <aside v-if="open" class="sd" :aria-label="label || title">
+      <header class="sd-head">
+        <h2 class="sd-title">{{ title }}</h2>
+        <span v-if="total !== null" class="sd-total">共 {{ total }} 条</span>
+        <Button size="sm" @click="$emit('close')">关闭</Button>
+      </header>
 
-    <!-- 骨架与真实行同构：同样是「标题 + 一行补充 + 一行元信息」三段，
-         行高、内边距、行间距都照抄，数据到达时抽屉不跳高度 -->
-    <div v-if="loading" class="sd-list" role="status">
-      <span class="sr-only">正在加载{{ title }}</span>
-      <div v-for="i in skeletons" :key="i" class="sd-item sd-skel">
-        <Skeleton variant="text" width="84%" :index="i" />
-        <Skeleton variant="text" width="58%" height="10px" :index="i" />
-        <Skeleton variant="text" width="32%" height="10px" :index="i" />
+      <!-- 骨架与真实行同构：同样是「标题 + 一行补充 + 一行元信息」三段，
+           行高、内边距、行间距都照抄，数据到达时抽屉不跳高度 -->
+      <div v-if="loading" class="sd-list" role="status">
+        <span class="sr-only">正在加载{{ title }}</span>
+        <div v-for="i in skeletons" :key="i" class="sd-item sd-skel">
+          <Skeleton variant="text" width="84%" :index="i" />
+          <Skeleton variant="text" width="58%" height="10px" :index="i" />
+          <Skeleton variant="text" width="32%" height="10px" :index="i" />
+        </div>
       </div>
-    </div>
-    <p v-else-if="error" class="sd-note error">{{ error }}</p>
-    <p v-else-if="!items.length" class="sd-note">{{ empty }}</p>
+      <p v-else-if="error" class="sd-note error">{{ error }}</p>
+      <p v-else-if="!items.length" class="sd-note">{{ empty }}</p>
 
-    <ul v-else class="sd-list">
-      <li
-        v-for="item in items"
-        :key="item.id"
-        class="sd-item"
-        :class="{ on: item.id === activeId }"
-      >
-        <button class="sd-main" type="button" @click="$emit('open', item)">
-          <span class="sd-row-title">
-            <slot name="title" :item="item">{{ item.title }}</slot>
-          </span>
-          <span v-if="$slots.preview" class="sd-preview">
-            <slot name="preview" :item="item" />
-          </span>
-          <span v-if="$slots.meta" class="sd-meta">
-            <slot name="meta" :item="item" />
-          </span>
-        </button>
-        <button class="sd-del" type="button" :title="delTitle" @click.stop="$emit('remove', item)">
-          <Icon name="x" :size="14" />
-        </button>
-      </li>
-    </ul>
-  </aside>
+      <ul v-else class="sd-list">
+        <li
+          v-for="item in items"
+          :key="item.id"
+          class="sd-item"
+          :class="{ on: item.id === activeId }"
+        >
+          <button class="sd-main" type="button" @click="$emit('open', item)">
+            <span class="sd-row-title">
+              <slot name="title" :item="item">{{ item.title }}</slot>
+            </span>
+            <span v-if="$slots.preview" class="sd-preview">
+              <slot name="preview" :item="item" />
+            </span>
+            <span v-if="$slots.meta" class="sd-meta">
+              <slot name="meta" :item="item" />
+            </span>
+          </button>
+          <button class="sd-del" type="button" :title="delTitle" @click.stop="$emit('remove', item)">
+            <Icon name="x" :size="14" />
+          </button>
+        </li>
+      </ul>
+    </aside>
+  </Transition>
 </template>
 
 <style scoped>
@@ -110,14 +115,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   background: var(--c-bg-1);
   border-left: 1px solid var(--c-border);
   box-shadow: var(--shadow-md);
-  /* 非模态，所以不加遮罩；但出场要和设置弹窗同一个节奏（140ms 淡入），
-     否则「打开一块面板」在这个应用里有三种不同的出场手感 */
-  opacity: 1;
-  transition: opacity var(--dur-overlay) var(--ease-out);
+}
 
-  @starting-style {
-    opacity: 0;
-  }
+/* 出场与退场同一段 140ms 淡入淡出（与 `<dialog>`、设置弹窗同一节奏）。
+   2026-12-06 之前只有 `@starting-style` 的淡入，关掉时页面 v-if 直接摘节点 ——
+   打开是淡入、关闭是硬切，同一个抽屉两种手感。 */
+.sd-enter-active,
+.sd-leave-active {
+  transition: opacity var(--dur-overlay) var(--ease-out);
+}
+
+.sd-enter-from,
+.sd-leave-to {
+  opacity: 0;
 }
 
 .sd-head {

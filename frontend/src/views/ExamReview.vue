@@ -735,8 +735,10 @@ async function commit() {
       </footer>
     </template>
 
-    <!-- 校对（T10.4）：浮层而不跳页 —— 跳走再回来会重新解析，刚改的草稿就没了 -->
-    <section v-if="proof" class="sheet" role="dialog" aria-label="文字校对">
+    <!-- 校对（T10.4）：浮层而不跳页 —— 跳走再回来会重新解析，刚改的草稿就没了。
+         外面这层 <Transition> 负责退场：原来 v-if 一撤节点就没了，打开是淡入、关闭是硬切 -->
+    <Transition name="sheet">
+      <section v-if="proof" class="sheet" role="dialog" aria-label="文字校对">
       <header class="sheet-head">
         <div>
           <h3>文字校对</h3>
@@ -781,7 +783,8 @@ async function commit() {
           {{ applying ? '正在写…' : `采纳选中的 ${picked.length} 处` }}
         </button>
       </footer>
-    </section>
+      </section>
+    </Transition>
   </div>
 </template>
 
@@ -1126,14 +1129,19 @@ async function commit() {
   padding: var(--space-4) var(--space-6);
   background: var(--c-bg-0);
   overflow: hidden;
-  /* 它声明了 role="dialog"，但既不压暗也不做焦点圈定 —— 出场至少要和真弹窗同一个节奏，
-     否则同一句"打开一块面板"有三种手感。不淡入的话整块 bg-0 会硬切，像页面重绘了一下 */
-  opacity: 1;
-  transition: opacity var(--dur-overlay) var(--ease-out);
+}
 
-  @starting-style {
-    opacity: 0;
-  }
+/* 出场与退场同一段 140ms（与抽屉、模态同一个节奏）。它声明了 role="dialog"，
+   但既不压暗也不做焦点圈定 —— 至少「打开/关掉一块面板」的手感要与别处一致，
+   否则整块 bg-0 会硬切，像页面重绘了一下 */
+.sheet-enter-active,
+.sheet-leave-active {
+  transition: opacity var(--dur-overlay) var(--ease-out);
+}
+
+.sheet-enter-from,
+.sheet-leave-to {
+  opacity: 0;
 }
 
 .sheet-head {

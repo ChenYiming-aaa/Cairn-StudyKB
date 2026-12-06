@@ -311,7 +311,7 @@ onMounted(() => {
     <!-- 历史抽屉：与问答页同一个组件（ui/SideDrawer.vue），标题、条数、行间距、
          骨架、空态都共用一套，不再各写一份 -->
     <SideDrawer
-      v-if="historyOpen"
+      :open="historyOpen"
       title="已生成的学习页"
       :total="historyTotal"
       :items="historyItems"
@@ -354,6 +354,13 @@ onMounted(() => {
   grid-template-columns: var(--w-picker) minmax(0, 1fr);
   gap: var(--space-4);
   margin-top: var(--space-4);
+  /* 收起/展开与知识库左栏同一节奏（180ms）；拖动中由 body.is-resizing 关掉，
+     否则指针和边界之间会有延迟，像在拉橡皮筋 */
+  transition: grid-template-columns var(--dur-enter) ease;
+}
+
+body.is-resizing .html-body {
+  transition: none;
 }
 
 /* 边框与底色由 SidePanel 给，这里只管内部排列 */

@@ -1,6 +1,8 @@
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue'
 
+import { closeDialog } from '../utils/dialogFade'
+
 import FileForm from './ingest/FileForm.vue'
 import LinkForm from './ingest/LinkForm.vue'
 import PasteForm from './ingest/PasteForm.vue'
@@ -57,7 +59,7 @@ watch(() => props.open, (open) => {
     if (!node.open) node.showModal()
     return
   }
-  if (node.open) node.close()
+  if (node.open) closeDialog(node)
 })
 
 onBeforeUnmount(() => {
@@ -73,6 +75,7 @@ onBeforeUnmount(() => {
       closedby="any"
       aria-label="采集内容"
       @close="emit('close')"
+      @cancel.prevent="closeDialog(dlg)"
       @dragover.prevent="dragging = true"
       @dragleave.self="dragging = false"
       @drop.prevent="onDrop"
@@ -138,7 +141,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   /* 与设置窗口、ui/Dialog 同一套进场：原来是硬弹出来的 */
-  animation: ingest-in var(--dur-overlay) var(--ease-out) both;
+  animation: ingest-in var(--dur-overlay) var(--ease-out) backwards;
 }
 
 @keyframes ingest-in {
