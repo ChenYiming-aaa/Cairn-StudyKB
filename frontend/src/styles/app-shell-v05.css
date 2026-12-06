@@ -265,6 +265,13 @@
   color: var(--c-text-1);
 }
 
+/* 空态图标：三个页面各写了一遍完全相同的四条声明，收到这里一处 */
+.state-icon {
+  color: var(--c-text-3);
+  opacity: 0.55;
+  margin-bottom: var(--space-1);
+}
+
 .state-actions {
   display: flex;
   gap: var(--space-2);
@@ -310,6 +317,80 @@
 /* ══ 三栏之间的边界：用线而不是阴影，避免中缝出现两道阴影 ══ */
 .side-panel {
   border-right: 1px solid var(--c-border);
+}
+
+/* ══ 可点行的悬停节奏 ══
+ * 这些是各页自己写的行/卡片（没有走 .btn），原来 hover 直接换底色：状态是瞬变的，
+ * 鼠标一划过去整列在闪。全站只保留一种节奏 —— 与 .btn 同一个 --dur-fast / --ease-out。
+ *
+ * 为什么写在一起而不是各回各家：它们是同一类东西（可点的一行），分散在十几个 scoped
+ * 样式里就会各写一个时长（有 120ms、有 .15s、有干脆没有）。这一条只过渡「颜色类」
+ * 属性，不动 layout，所以对已经自带过渡的规则只是重复声明，不会打架。
+ */
+.pick-row,
+.drawer-item,
+.recent-row,
+.item-row,
+.row,
+.node,
+.card.link,
+.cat,
+.hit,
+.source,
+.hist-item,
+.tab-btn,
+.seg-btn,
+.dropzone,
+.add,
+.more,
+.search-clear,
+.hist-del,
+.drawer-del,
+.opt,
+.auth-head,
+.pcard-head,
+.edit,
+.danger {
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+/* ══ 下拉：<select class="input"> 与 ui/Select 共用同一枚箭头 ══
+ * 原生箭头在深色主题下发灰，且是实心三角，跟全站 1.75px 的线性图标不是一套。
+ * 这条与 ui/Select.vue 里那条必须逐字一致 —— 所以两边共用一份声明（另一份已删）。
+ */
+.u-select,
+select.input,
+select.textarea {
+  appearance: none;
+  padding-right: var(--space-8);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 18px center,
+    right 12px center;
+  background-size:
+    6px 6px,
+    6px 6px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+/* ══ 原生勾选框：统一主色 ══
+ * 导入文件夹、校对清单、组件安装三处仍是裸 <input type="checkbox">（它们要么在
+ * v-for 里带 value、要么读 :checked，套不上 ui/Checkbox 的布尔 v-model）。
+ * 不统一就会在同一个界面里出现系统蓝和主色绿两种勾。
+ */
+input[type='checkbox'],
+input[type='radio'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--c-primary);
+  cursor: pointer;
 }
 
 /* ══ 滚动条：与主题皮肤一致 ══ */

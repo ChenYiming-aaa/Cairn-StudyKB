@@ -7,7 +7,10 @@ import RailToggle from '../components/RailToggle.vue'
 import SidePanel from '../components/SidePanel.vue'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
+import Badge from '../ui/Badge.vue'
+import Button from '../ui/SpringButton.vue'
 import Icon from '../ui/Icon.vue'
+import PageHeader from '../ui/PageHeader.vue'
 import { fileSize, shortTime } from '../utils/format'
 
 /**
@@ -162,23 +165,16 @@ onMounted(() => {
 
 <template>
   <div class="html-page">
-    <header class="html-head">
-      <div>
-        <h1 class="page-title">学习页</h1>
-        <p class="page-sub">挑几条内容，生成一份能离线打开的单文件页面</p>
-      </div>
-      <div class="head-right">
-        <button
-          class="btn btn-sm hist-btn"
-          type="button"
-          :class="{ on: historyOpen }"
-          @click="toggleHistory"
-        >
-          历史
-          <span v-if="historyTotal" class="hist-count">{{ historyTotal }}</span>
-        </button>
-      </div>
-    </header>
+    <PageHeader
+      title="学习页"
+      sub="挑几条内容，生成一份能离线打开的单文件页面"
+      icon="export"
+    >
+      <Button size="sm" variant="ghost" icon="clock" @click="toggleHistory">
+        历史
+        <Badge v-if="historyTotal" tone="neutral">{{ historyTotal }}</Badge>
+      </Button>
+    </PageHeader>
 
     <div class="html-body">
       <SidePanel target="picker" class="picker" rail title="内容选择">
@@ -211,7 +207,7 @@ onMounted(() => {
               <span v-if="keyword">标题里没有「{{ keyword }}」。换个词，或者<button class="link-btn" type="button" @click="router.push('/ask')">去检索正文</button></span>
               <span v-else>还没有内容。先采一条，这里就能选了。</span>
               <!-- 空态只说"先去采集"却不给按钮，用户得自己回顶栏找 —— 采集面板本来就是全局的 -->
-              <button v-if="!keyword" class="btn btn-sm" type="button" @click="openPaste()">＋ 采集内容</button>
+              <Button v-if="!keyword" size="sm" icon="plus" @click="openPaste()">采集内容</Button>
             </li>
             <template v-else>
               <li v-for="item in items" :key="item.id">
@@ -258,22 +254,15 @@ onMounted(() => {
             placeholder="标题（留空用第一条的标题）"
           />
           <div class="stage-actions">
-            <button
-              v-if="current"
-              class="btn btn-sm"
-              type="button"
-              @click="download"
-            >
-              下载 HTML
-            </button>
-            <button
-              class="btn btn-primary btn-sm"
-              type="button"
+            <Button v-if="current" size="sm" @click="download">下载 HTML</Button>
+            <Button
+              variant="primary"
+              size="sm"
               :disabled="!canGenerate"
               @click="generate"
             >
               {{ generating ? '生成中…' : `生成学习页${pickedCount ? `（${pickedCount}）` : ''}` }}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -306,7 +295,7 @@ onMounted(() => {
     <aside v-if="historyOpen" class="drawer">
       <header class="drawer-head">
         <span>已生成的学习页</span>
-        <button class="btn btn-sm" type="button" @click="historyOpen = false">关闭</button>
+        <Button size="sm" @click="historyOpen = false">关闭</Button>
       </header>
       <p v-if="historyLoading" class="drawer-note">加载中…</p>
       <p v-else-if="historyError" class="drawer-note error">{{ historyError }}</p>
@@ -326,7 +315,7 @@ onMounted(() => {
             title="删除这份学习页"
             @click="removeArtifact(entry)"
           >
-            ×
+            <Icon name="x" :size="14" />
           </button>
         </li>
       </ul>
@@ -343,39 +332,6 @@ onMounted(() => {
   flex-direction: column;
   padding: var(--space-4) var(--space-6) var(--space-4);
   background: var(--c-bg-0);
-}
-
-.html-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.head-right {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: none;
-}
-
-.hist-btn {
-  white-space: nowrap;
-}
-
-.hist-btn.on {
-  border-color: var(--c-primary);
-  color: var(--c-primary-ink);
-}
-
-.hist-count {
-  margin-left: var(--space-1);
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
 }
 
 .html-body {
@@ -539,7 +495,19 @@ onMounted(() => {
   line-height: 1;
 }
 
+/* 原生 checkbox 被视觉上藏掉了（1px + 透明），但键盘仍然 Tab 得到：
+   焦点环必须落在整行上，否则键盘用户只看到「有个看不见的东西在动」 */
+.pick-row:has(.pick-native:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
 /* 选中态要一眼看出来：浅底 + 细字在 16px 的框里读不出「已勾上」 */
+.pick-row .pick-box {
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
 .pick-row.on .pick-box {
   border-color: var(--c-primary);
   background: var(--c-primary);
@@ -612,12 +580,6 @@ onMounted(() => {
   border-radius: var(--radius-md);
   /* 垂直居中：原来贴顶，虚线框下面空出一大片（框是被 flex 撑满的） */
   justify-content: center;
-}
-
-.state-icon {
-  color: var(--c-text-3);
-  opacity: 0.55;
-  margin-bottom: var(--space-1);
 }
 
 .drawer {
@@ -704,11 +666,12 @@ onMounted(() => {
 
 .drawer-del {
   flex: none;
+  display: grid;
+  place-items: center;
   width: 28px;
   border: none;
   background: none;
   color: var(--c-text-3);
-  font-size: var(--fs-lg);
   cursor: pointer;
 }
 

@@ -73,6 +73,8 @@ function submit() {
   flex: 1;
   min-width: 0;
   font-size: var(--fs-xs);
-  padding: var(--space-1) var(--space-2);
+  /* 右边留出箭头的位置：公共层给的自绘箭头在 right 12–18px 处，
+     这里要是写 var(--space-2)，字会压到箭头上 */
+  padding: var(--space-1) var(--space-8) var(--space-1) var(--space-2);
 }
 </style>

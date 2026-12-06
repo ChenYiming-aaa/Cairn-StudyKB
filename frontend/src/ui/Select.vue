@@ -33,20 +33,5 @@ function labelOf(opt) {
   </select>
 </template>
 
-<style scoped>
-/* 原生箭头在深色主题下发灰，补一枚自己的下箭头 */
-.u-select {
-  appearance: none;
-  padding-right: var(--space-8);
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position:
-    right 18px center,
-    right 12px center;
-  background-size:
-    6px 6px,
-    6px 6px;
-  background-repeat: no-repeat;
-  cursor: pointer;
-}
-</style>
+<!-- 箭头样式在 styles/app-shell-v05.css 的 `select.input, .u-select` 那条里：
+     原生 <select class="input"> 与这里必须长得一样，各写一份迟早会走偏。 -->

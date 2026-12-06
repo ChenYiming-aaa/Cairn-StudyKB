@@ -14,6 +14,7 @@
  */
 import { computed, nextTick, ref } from 'vue'
 
+import Icon from '../ui/Icon.vue'
 import CategorySection from './filters/CategorySection.vue'
 import SidebarRail from './filters/SidebarRail.vue'
 import StatusFilter from './filters/StatusFilter.vue'
@@ -139,7 +140,7 @@ function focusSection(which) {
           aria-label="清空筛选"
           @click="keyword = ''"
         >
-          ×
+          <Icon name="x" :size="14" />
         </button>
       </div>
     </div>
@@ -222,12 +223,13 @@ function focusSection(which) {
   position: absolute;
   right: var(--space-1);
   top: 50%;
+  display: grid;
+  place-items: center;
   transform: translateY(-50%);
   border: none;
   background: none;
   padding: 0 var(--space-1);
   color: var(--c-text-3);
-  font-size: var(--fs-md);
   line-height: 1;
 }
 

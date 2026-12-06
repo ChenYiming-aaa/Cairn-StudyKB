@@ -7,7 +7,10 @@ import { useLayout } from '../composables/useLayout'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
 import AnimatedTabs from '../ui/AnimatedTabs.vue'
-import SpringButton from '../ui/SpringButton.vue'
+import Badge from '../ui/Badge.vue'
+import Button from '../ui/SpringButton.vue'
+import Icon from '../ui/Icon.vue'
+import PageHeader from '../ui/PageHeader.vue'
 import { shortTime } from '../utils/format'
 import { usable } from '../utils/components'
 
@@ -398,36 +401,35 @@ watch(question, () => {
 <template>
   <div class="ask-page" :class="{ 'with-drawer': historyOpen }">
     <div class="ask-inner">
-      <header class="ask-head">
-        <div class="head-text">
-          <h1 class="page-title">检索问答</h1>
-          <p class="page-sub">只在你的知识库里找答案，每条结论都能点回原文</p>
-        </div>
-        <!-- 右侧分成两类：左边是「看哪种结果」（视图切换，互斥），右边是「打开历史」
-             （一次动作）。中间那条竖线就是把这两种东西分开，此前它们并排挤在
-             同一条下划线上，读起来像三个平级的页签。 -->
-        <div class="head-tools">
-          <AnimatedTabs
-            :model-value="tab"
-            :tabs="TABS"
-            class="ask-tabs"
-            @update:model-value="switchTab"
-          />
-          <span class="tool-sep" aria-hidden="true" />
-          <SpringButton
-            class="hist-btn"
-            :class="{ 'is-on': historyOpen }"
-            variant="ghost"
-            size="sm"
-            icon="clock"
-            title="问答历史（Ctrl+H）"
-            @click="toggleHistory"
-          >
-            历史
-            <span v-if="historyTotal" class="hist-count">{{ historyTotal }}</span>
-          </SpringButton>
-        </div>
-      </header>
+      <PageHeader
+        title="检索问答"
+        sub="只在你的知识库里找答案，每条结论都能点回原文"
+        icon="search"
+      >
+        <Button
+          class="hist-btn"
+          :class="{ 'is-on': historyOpen }"
+          variant="ghost"
+          size="sm"
+          icon="clock"
+          title="问答历史（Ctrl+H）"
+          @click="toggleHistory"
+        >
+          历史
+          <Badge v-if="historyTotal" tone="neutral">{{ historyTotal }}</Badge>
+        </Button>
+      </PageHeader>
+
+      <!-- 视图切换单独一行：与复习页同一套（页头只有标题与该页的下一步动作，
+           页签是「看哪一种」，不是动作，混在页头右侧会被读成平级按钮） -->
+      <div class="ask-tabs-row">
+        <AnimatedTabs
+          :model-value="tab"
+          :tabs="TABS"
+          class="ask-tabs"
+          @update:model-value="switchTab"
+        />
+      </div>
 
       <div class="ask-bar">
         <textarea
@@ -623,7 +625,7 @@ watch(question, () => {
             title="删除这条记录"
             @click.stop="removeLog(log.id)"
           >
-            ×
+            <Icon name="x" :size="14" />
           </button>
         </li>
       </ul>
@@ -663,59 +665,12 @@ watch(question, () => {
     padding: var(--space-5) var(--space-4) var(--space-8);
   }
 
-  /* 标题与工具区并排会让页签缩到放不下三个字：竖排，工具区自己占一行靠右 */
-  .ask-head {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-3);
-  }
-
-  .head-tools {
-    justify-content: flex-end;
-  }
 }
 
-.ask-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-bottom: var(--space-6);
-}
-
-.head-text {
-  min-width: 0;
-}
-
-/* 右上工具区：视图切换（页签）+ 一次动作（历史） */
-.head-tools {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: none;
-}
-
-/* AnimatedTabs 是**多根**组件（页签栏 + 可选面板），父组件的 scoped 属性落不到
-   它的根节点上，只能从 .head-tools 往下 :deep 才够得着。
-   - 它自带横贯的下边线，缩在标题右侧会变成一截悬空的短线：这里去掉；
-   - padding-bottom 给指示器（bottom: -1px）留出下沉空间。 */
-.head-tools :deep(.ask-tabs) {
-  border-bottom: 0;
-  padding-bottom: 3px;
-}
-
-/* 页签比默认矮一档（8 → 4），和右侧 28px 的历史按钮同高，两块并排才不歪 */
-.head-tools :deep(.ask-tabs .a-tab) {
-  padding-top: var(--space-1);
-  padding-bottom: var(--space-1);
-}
-
-/* 竖线：左边「看哪种结果」、右边「打开历史」，两类东西不该挨成一排 */
-.tool-sep {
-  width: 1px;
-  height: 16px;
-  background: var(--c-border);
-  flex: none;
+/* 页签行：页头细线之下留一档，让两条线不并排 */
+.ask-tabs-row {
+  margin-top: var(--space-4);
+  margin-bottom: var(--space-5);
 }
 
 .ask-bar {
@@ -937,30 +892,7 @@ watch(question, () => {
   background: var(--c-primary-soft);
 }
 
-/* 计数在 SpringButton 的 slot 里（父作用域，scoped 照样命中）：
-   .s-btn-text 是 inline-block，胶囊得自己往下压一点才对得上文字基线。
-   默认走中性灰（和页签的计数同一个读数），只有抽屉开着时才跟着变主色 ——
-   一个常态就发绿的角标，会跟「当前选中哪个页签」抢读。 */
-.hist-count {
-  display: inline-block;
-  min-width: 18px;
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--c-bg-2);
-  color: var(--c-text-3);
-  font-size: 11px;
-  line-height: 18px;
-  text-align: center;
-  vertical-align: 1px;
-  font-variant-numeric: tabular-nums;
-}
-
-.hist-btn.is-on .hist-count {
-  background: var(--c-surface-1);
-  color: var(--c-primary-ink);
-}
-
+/* 计数胶囊改用 ui/Badge（与学习页的历史按钮同一枚），不再各写一份 11px 胶囊 */
 .hist-loaded {
   margin: var(--space-3) 0 0;
   padding: var(--space-2) var(--space-3);

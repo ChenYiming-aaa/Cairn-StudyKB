@@ -8,6 +8,7 @@ import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
 import AnimatedTabs from '../ui/AnimatedTabs.vue'
 import Icon from '../ui/Icon.vue'
+import PageHeader from '../ui/PageHeader.vue'
 import { shortTime } from '../utils/format'
 import { TYPE_LABELS, answerText } from '../utils/quiz'
 
@@ -231,11 +232,7 @@ onMounted(loadDue)
 
 <template>
   <div class="review">
-    <header class="head">
-      <div>
-        <h1 class="page-title">复习</h1>
-        <p class="page-sub">答错的明天回来，答对的往后推</p>
-      </div>
+    <PageHeader title="复习" sub="答错的明天回来，答对的往后推" icon="review">
       <div class="stats">
         <!-- 一个数只有一个名字（4-5）：今日待复习 / 还没到期 / 错题 / 待人工判断 -->
         <span class="stat" :class="{ hot: total > 0 }">
@@ -245,7 +242,7 @@ onMounted(loadDue)
         <span class="stat"><b>{{ wrongTotal }}</b> 错题</span>
         <span v-if="pending" class="stat"><b>{{ pending }}</b> 待人工判断</span>
       </div>
-    </header>
+    </PageHeader>
 
     <AnimatedTabs v-model="tab" :tabs="TABS" class="review-tabs" />
 
@@ -426,13 +423,6 @@ onMounted(loadDue)
   background: var(--c-bg-0);
 }
 
-.head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
 .stats {
   display: flex;
   gap: var(--space-3);
@@ -456,8 +446,8 @@ onMounted(loadDue)
 }
 
 /* 页签栏与面板之间留一格；AnimatedTabs 自带下边线，不再画一条 */
-.review-tabs {
-  margin-top: var(--space-3);
+.review :deep(.review-tabs) {
+  margin-top: var(--space-4);
 }
 
 /* 空态不要那张撑满的白纸：面板高度由 flex 撑满，画上边框与底色就变成
@@ -471,12 +461,6 @@ onMounted(loadDue)
 .panel > .state {
   flex: 1;
   justify-content: center;
-}
-
-.state-icon {
-  color: var(--c-text-3);
-  opacity: 0.55;
-  margin-bottom: var(--space-1);
 }
 
 .state-btns {

@@ -9,6 +9,7 @@ import SidePanel from '../components/SidePanel.vue'
 import { useLayout } from '../composables/useLayout'
 import { useToast } from '../composables/useToast'
 import Icon from '../ui/Icon.vue'
+import PageHeader from '../ui/PageHeader.vue'
 import { DIFFICULTY_LABELS, TYPE_LABELS } from '../utils/quiz'
 
 /**
@@ -405,12 +406,7 @@ onMounted(async () => {
 
 <template>
   <div class="practice">
-    <header class="head">
-      <div>
-        <h1 class="page-title">练习</h1>
-        <p class="page-sub">用自己的材料出题；答错的明天回来</p>
-      </div>
-    </header>
+    <PageHeader title="练习" sub="用自己的材料出题；答错的明天回来" icon="practice" />
 
     <div class="body">
       <SidePanel target="config" class="config" rail title="出题配置">
@@ -622,13 +618,6 @@ onMounted(async () => {
   background: var(--c-bg-0);
 }
 
-.head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
 .body {
   flex: 1;
   min-height: 0;
@@ -824,12 +813,6 @@ onMounted(async () => {
 .stage > .state {
   flex: 1;
   justify-content: center;
-}
-
-.state-icon {
-  color: var(--c-text-3);
-  opacity: 0.55;
-  margin-bottom: var(--space-1);
 }
 
 .gen {

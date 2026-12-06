@@ -5,6 +5,8 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { api, friendlyMessage, humanDetail } from '../api/client'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
+import Button from '../ui/SpringButton.vue'
+import PageHeader from '../ui/PageHeader.vue'
 import { answerLetters, answerLost, fewOptions, filledOptions, isAnswerEmpty } from '../utils/examRules'
 import { TYPE_LABELS, letterOf } from '../utils/quiz'
 
@@ -473,40 +475,31 @@ async function commit() {
 
 <template>
   <div class="exam-review">
-    <header class="head">
-      <div class="head-text">
-        <h1 class="page-title">导入试卷</h1>
-        <p v-if="item" class="page-sub">
-          {{ item.title }}
-          <template v-if="loadedFrom === 'library'">· 库里已有 {{ drafts.length }} 题</template>
-          <template v-else-if="stats">· 认出 {{ stats.questions }} 题 · {{ stats.with_answer }} 题有答案</template>
-        </p>
-      </div>
-      <div class="head-actions">
-        <button
-          class="btn btn-sm"
-          type="button"
-          aria-label="再检查一遍题目"
-          :disabled="auditing || phase !== 'ready'"
-          @click="runAudit"
-        >{{ auditing ? '正在检查…' : '检查题目' }}</button>
-        <button
-          class="btn btn-sm"
-          type="button"
-          :disabled="proofing || phase !== 'ready'"
-          @click="openProofread"
-        >{{ proofing ? '正在校对…' : '校对文字' }}</button>
-        <button class="btn btn-sm" type="button" :disabled="saving || phase !== 'ready'" @click="addDraft">
-          补一道
-        </button>
-        <button
-          class="btn btn-primary"
-          type="button"
-          :disabled="saving || phase !== 'ready' || !drafts.length"
-          @click="commit"
-        >{{ saving ? '正在导入…' : importLabel }}</button>
-      </div>
-    </header>
+    <PageHeader title="导入试卷" icon="doc">
+      <template v-if="item" #sub>
+        {{ item.title }}
+        <template v-if="loadedFrom === 'library'">· 库里已有 {{ drafts.length }} 题</template>
+        <template v-else-if="stats">· 认出 {{ stats.questions }} 题 · {{ stats.with_answer }} 题有答案</template>
+      </template>
+      <Button
+        size="sm"
+        :disabled="auditing || phase !== 'ready'"
+        label="再检查一遍题目"
+        @click="runAudit"
+      >{{ auditing ? '正在检查…' : '检查题目' }}</Button>
+      <Button
+        size="sm"
+        :disabled="proofing || phase !== 'ready'"
+        @click="openProofread"
+      >{{ proofing ? '正在校对…' : '校对文字' }}</Button>
+      <Button size="sm" :disabled="saving || phase !== 'ready'" @click="addDraft">补一道</Button>
+      <Button
+        variant="primary"
+        size="sm"
+        :disabled="saving || phase !== 'ready' || !drafts.length"
+        @click="commit"
+      >{{ saving ? '正在导入…' : importLabel }}</Button>
+    </PageHeader>
 
     <p v-if="phase === 'loading'" class="state">正在读这份试卷的题目…</p>
 
@@ -770,22 +763,6 @@ async function commit() {
   min-height: 0;
   padding: var(--space-4) var(--space-6);
   overflow: hidden;
-}
-
-.head {
-  flex: none;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-}
-
-/* 标题与副题走 app.css 的 page-title / page-sub：这一页原先自己写了一版 h2，
-   与另外七页的 20px 标题只差一个字重来源（UA bold vs 手写 600）。 */
-
-.head-actions {
-  margin-left: auto;
-  display: flex;
-  gap: var(--space-2);
 }
 
 .notice {

@@ -5,6 +5,9 @@ import { useRouter } from 'vue-router'
 import { api, friendlyMessage } from '../api/client'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
+import Button from '../ui/SpringButton.vue'
+import Icon from '../ui/Icon.vue'
+import PageHeader from '../ui/PageHeader.vue'
 import { shortTime } from '../utils/format'
 
 /**
@@ -241,23 +244,19 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="tasks">
-    <header class="tasks-head">
-      <div class="head-text">
-        <h1 class="page-title">任务中心</h1>
-        <p class="page-sub">按事归组 · 最近 50 条 · 共 {{ total }}</p>
-      </div>
-      <div class="grow" />
-      <button class="btn btn-sm" type="button" :disabled="loading" @click="load">
-        {{ loading ? '刷新中…' : '刷新' }}
-      </button>
-    </header>
+    <PageHeader title="任务中心" icon="tasks">
+      <template #sub>按事归组 · 最近 50 条 · 共 {{ total }}</template>
+      <Button size="sm" :loading="loading" @click="load">刷新</Button>
+    </PageHeader>
 
     <p v-if="errorText" class="error">{{ errorText }}</p>
 
     <p v-if="loading" class="empty">加载中…</p>
-    <div v-else-if="!tasks.length" class="empty">
-      <p>还没有任务。采一条内容，这里就有记录了。</p>
-      <button class="btn btn-sm" type="button" @click="openPaste()">＋ 采集内容</button>
+    <div v-else-if="!tasks.length" class="state">
+      <Icon name="inbox" :size="28" class="state-icon" />
+      <p class="state-title">还没有任务</p>
+      <p>采一条内容，抓取与整理的每一步都会记在这里。</p>
+      <Button size="sm" icon="plus" @click="openPaste()">采集内容</Button>
     </div>
 
     <ul v-else class="rows">
@@ -358,19 +357,14 @@ onBeforeUnmount(() => {
 /* 标题与副题竖排、与其余七页同一套（page-title / page-sub 在 app.css）。
    原先这里是把 h2（fs-lg）+ 一行小字按 baseline 横排在同一行 ——
    同是「页面第一眼」，别的页是 20px 标题压 13px 副题，这里读起来像一条列表的工具条。 */
-.tasks-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-  margin-bottom: var(--space-4);
-}
-
-.head-text {
-  min-width: 0;
-}
-
 .grow {
   flex: 1;
+}
+
+/* 页头与正文之间 16px：原来靠 .tasks-head 的 margin-bottom，改成 PageHeader 后
+   这个间距归页面自己给（与学习页 .html-body、练习页 .body 同一档） */
+.tasks > :not(.u-page-header) {
+  margin-top: var(--space-4);
 }
 
 .empty {
@@ -391,8 +385,10 @@ onBeforeUnmount(() => {
   list-style: none;
   margin: 0;
   padding: 0;
+  /* 与复习页的列表面板同一套：底色 + 1px 边 + 12px 圆角。
+     原来是 radius-sm(8) 且没有边，和别的页并排时像「贴了张纸」 */
   border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--c-bg-1);
   overflow: hidden;
 }

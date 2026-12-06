@@ -4,6 +4,8 @@ import { useRouter } from 'vue-router'
 
 import { api, friendlyMessage } from '../api/client'
 import ContributionGraph from '../components/dashboard/ContributionGraph.vue'
+import Button from '../ui/SpringButton.vue'
+import PageHeader from '../ui/PageHeader.vue'
 
 /**
  * 仪表盘（T5.4）。数字全部来自 `/api/stats/today`，热力图来自
@@ -73,13 +75,13 @@ onMounted(load)
 
 <template>
   <div class="dashboard">
-    <header class="head">
-      <div>
-        <h1 class="page-title">仪表盘</h1>
-        <p class="page-sub">还剩多少没整理、今天练得怎么样，一屏看完</p>
-      </div>
-      <button class="btn btn-sm" type="button" :disabled="loading" @click="load">刷新</button>
-    </header>
+    <PageHeader
+      title="仪表盘"
+      sub="还剩多少没整理、今天练得怎么样，一屏看完"
+      icon="dashboard"
+    >
+      <Button size="sm" :loading="loading" @click="load">刷新</Button>
+    </PageHeader>
 
     <p v-if="loading" class="note">加载中…</p>
     <p v-else-if="error" class="note error">{{ error }}</p>
@@ -154,13 +156,6 @@ onMounted(load)
   overflow-y: auto;
   padding: var(--space-4) var(--space-6) var(--space-8);
   background: var(--c-bg-0);
-}
-
-.head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
 }
 
 .note {
