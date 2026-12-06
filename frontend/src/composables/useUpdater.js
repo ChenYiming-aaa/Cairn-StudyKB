@@ -27,6 +27,11 @@ const local = ref(false)
 
 const current = computed(() => result.value?.current || bridge?.app?.version || '')
 const latest = computed(() => result.value?.latest || '')
+// 'patch' = 只含变化的文件；'full' = 完整安装包。主进程按「有没有从当前版本升上来的
+// 更新包」决定给哪个，这里只负责把体积差说清楚（25 MB 和 187 MB 差一个数量级）
+const kind = computed(() => result.value?.kind || '')
+const isPatch = computed(() => kind.value === 'patch')
+const fullSize = computed(() => result.value?.fullSize || 0)
 // Release body 是 Markdown，这里不做完整渲染（20 行说明不值得引一个渲染器），
 // 只把标题井号和列表符号压成人能读的样子 —— 否则界面上直接露出 `### 本次更新`。
 const notes = computed(() => String(result.value?.notes || '')
@@ -74,6 +79,7 @@ async function restore() {
     current: bridge?.app?.version || '',
     latest: r.version,
     hasUpdate: true,
+    kind: r.kind || 'full',
     size: r.bytes || 0,
   }
   progress.value = { got: r.bytes || 0, total: r.bytes || 0, pct: 100 }
@@ -169,6 +175,9 @@ export function useUpdater() {
     local,
     current,
     latest,
+    kind,
+    isPatch,
+    fullSize,
     notes,
     manualUrl,
     fmtBytes,

@@ -404,18 +404,29 @@ function registerUpdater(base) {
   }))
 
   ipcMain.handle('update:install', guard('install', async () => {
-    const file = updater.downloadedFile()
-    if (!file) {
-      return { ok: false, code: 'NO_FILE', message: '安装包已经不在临时目录里了，请重新下载。' }
+    const dl = updater.downloaded()
+    if (!dl) {
+      return { ok: false, code: 'NO_FILE', message: '安装包已经不在本地了，请重新下载。' }
     }
-    log(`准备装更新：${file}`)
+    const { file, kind } = dl
+    // 更新包只写变化的文件，不知道该往哪个目录写 —— 必须把「现在这个 exe 在哪」告诉它。
+    // 用户装到自定义目录时默认值（%LOCALAPPDATA%\Programs\Cairn）会写错地方。
+    const args = kind === 'patch' ? [`/D=${path.dirname(app.getPath('exe'))}`] : []
+    log(`准备装更新（${kind}）：${file}`)
     // 先置 quitting，否则杀后端会触发「后端意外退出」的错误页（装上更新却先看到红字）
     quitting = true
     killBackend()
     let child
     try {
       // 不传 /S：辅助式安装器，让用户自己点下一步（M8 §4.2，静默覆盖不在默认行为里）
-      child = spawn(file, [], { detached: true, stdio: 'ignore', windowsHide: false })
+      child = spawn(file, args, {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+        // `/D=` 是 NSIS 的约定：它把命令行的**剩下全部**当安装目录，
+        // 一旦被 Node 加上引号（路径里有空格就会加）就不认了 → 原样透传
+        windowsVerbatimArguments: kind === 'patch',
+      })
     } catch (e) {
       quitting = false
       return { ok: false, code: 'SPAWN', message: `打不开安装程序：${e.message}` }

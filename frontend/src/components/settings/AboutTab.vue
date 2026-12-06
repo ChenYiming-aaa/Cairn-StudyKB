@@ -23,6 +23,7 @@ const { settings, load: loadSettings } = useSettings()
 
 const {
   state, result, progress, error, verify, current, latest, notes,
+  isPatch, fullSize,
   fmtBytes, restore, check, download, cancel, install, openManual,
 } = useUpdater()
 
@@ -140,7 +141,12 @@ const primary = computed(() => {
     case 'checking':
       return { label: '正在检查…', action: checkUpdate, disabled: true }
     case 'available':
-      return { label: `下载 ${fmtBytes(result.value?.size)}`, action: download, disabled: false }
+      // 有更新包就直说「只含变化的文件」：否则用户看见 25 MB 会怀疑是不是下漏了
+      return {
+        label: `${isPatch.value ? '下载更新包' : '下载'} ${fmtBytes(result.value?.size)}`,
+        action: download,
+        disabled: false,
+      }
     case 'downloading':
       return { label: '取消下载', action: cancel, disabled: false }
     case 'ready':
@@ -164,7 +170,9 @@ const hint = computed(() => {
     case 'latest':
       return '已是最新版本'
     case 'available':
-      return `${latest.value} 可用（当前 ${current.value}）`
+      return isPatch.value
+        ? `${latest.value} 可用（当前 ${current.value}）· 更新包只含变化的文件，完整包 ${fmtBytes(fullSize.value)}`
+        : `${latest.value} 可用（当前 ${current.value}）`
     case 'downloading':
       return `${progress.value.pct || 0}%（${fmtBytes(progress.value.got)} / ${fmtBytes(progress.value.total)}）`
     case 'ready':
@@ -241,7 +249,7 @@ const hint = computed(() => {
         </p>
 
         <p v-if="state === 'ready'" class="update-note">
-          已下载 {{ fmtBytes(progress.got) }}，
+          已下载{{ isPatch ? '更新包' : '安装包' }} {{ fmtBytes(progress.got) }}，
           {{ verify === 'sha256' ? '校验值一致' : '这个版本没附 .sha256，只比对了大小' }}。
         </p>
         <p v-if="state === 'ready'" class="update-note warn">

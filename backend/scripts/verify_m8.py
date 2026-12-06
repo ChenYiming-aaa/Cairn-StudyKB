@@ -629,7 +629,20 @@ def group_update() -> None:
     check("check 返回里带「已经下好」的标记",
           "downloadedBytes:" in updater_js and "downloadedVerify:" in updater_js)
     check("安装器不带 /S 静默（默认让用户点下一步）",
-          "spawn(file, [], {" in main_js and "'/S'" not in main_js)
+          "spawn(file, args, {" in main_js and "'/S'" not in main_js)
+    # v0.5.6：增量更新包只写变化的文件，它不知道装到哪 —— 必须把「现在这个 exe 在哪」传过去
+    check("更新包安装时把当前安装目录指过去",
+          "/D=${path.dirname(app.getPath('exe'))}" in main_js)
+    check("/D= 原样透传（被加上引号 NSIS 就不认了）",
+          "windowsVerbatimArguments: kind === 'patch'" in main_js)
+    check("能从 Release 资产里认出「从当前版本升上来」的更新包",
+          "function patchFor" in updater_js and "-from-${version}-patch.exe" in updater_js)
+    check("校验文件按包名精确匹配（两个包各挂一个 .sha256 时不能拿错）",
+          "function shaFor" in updater_js and "`${name}.sha256`" in updater_js)
+    check("没有更新包时退回完整安装包",
+          "patchPick || fullPick" in updater_js)
+    check("有生成更新包的工具（tools/make_patch.py）",
+          (ROOT / "tools" / "make_patch.py").is_file())
     check("关于页已接更新器（不再是要 M8 才接的占位）",
           "useUpdater" in (ROOT / "frontend" / "src" / "components" / "settings" / "AboutTab.vue")
           .read_text(encoding="utf-8"))

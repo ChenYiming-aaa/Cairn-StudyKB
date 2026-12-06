@@ -90,6 +90,29 @@ function classify(err) {
   return 'NETWORK'
 }
 
+// ── 选哪个包 ────────────────────────────────────────────
+/** 只认 `<包名>.sha256`。
+ *
+ * v0.5.5 及以前取「第一个 .sha256」—— 一个 Release 里同时挂完整包和更新包时，
+ * 可能拿到另一个包的哈希，下载明明成功却报「校验不通过」（然后删掉好文件）。
+ */
+function shaFor(assets, name) {
+  const want = `${name}.sha256`.toLowerCase()
+  const hit = assets.find((a) => String(a.name || '').toLowerCase() === want)
+  return hit ? { name: hit.name, url: hit.browser_download_url } : null
+}
+
+/** 找「从当前版本升上来」的更新包。名字由 `tools/make_patch.py` 生成。
+ *
+ * **只认 from 等于自己这一版的**：更新包只写了变化的文件，套在别的版本上会拼出
+ * 一个谁也没测过的混合体。对不上就退回完整安装包，宁可多下，不可装错。
+ */
+function patchFor(assets, version) {
+  if (!version) return null
+  const want = `-from-${version}-patch.exe`.toLowerCase()
+  return assets.find((a) => String(a.name || '').toLowerCase().endsWith(want)) || null
+}
+
 // ── 检查 ────────────────────────────────────────────────
 async function check() {
   if (!app.isPackaged) return humanError('DEV')
@@ -119,19 +142,30 @@ async function check() {
   if (!parseVersion(latest)) return humanError('BAD_VERSION', String(rel.tag_name || ''))
 
   const assets = Array.isArray(rel.assets) ? rel.assets : []
-  const installer = assets.find((a) => /-setup\.exe$/i.test(String(a.name || '')))
-    || assets.find((a) => /\.exe$/i.test(String(a.name || '')))
-  const sha = assets.find((a) => /\.sha256$/i.test(String(a.name || '')))
+  const isPatch = (a) => /-patch\.exe$/i.test(String(a.name || ''))
+  const full = assets.find((a) => /-setup\.exe$/i.test(String(a.name || '')))
+    || assets.find((a) => /\.exe$/i.test(String(a.name || '')) && !isPatch(a))
+  const patch = patchFor(assets, currentVersion)
+
+  const pick = (a, kind) => (a ? {
+    name: a.name,
+    kind,
+    size: Number(a.size) || 0,
+    url: a.browser_download_url,
+    sha256: shaFor(assets, a.name),
+  } : null)
+  const fullPick = pick(full, 'full')
+  const patchPick = pick(patch, 'patch')
+  // 有更新包就用它（几十 MB vs 一百多 MB）；没有就老老实实下完整包
+  const chosen = patchPick || fullPick
 
   lastCheck = {
     latest,
     current: currentVersion,
     htmlUrl: rel.html_url || RELEASES_PAGE,
     notes: String(rel.body || '').split(/\r?\n/).slice(0, 20).join('\n').trim(),
-    asset: installer
-      ? { name: installer.name, size: Number(installer.size) || 0, url: installer.browser_download_url }
-      : null,
-    sha256Asset: sha ? { name: sha.name, url: sha.browser_download_url } : null,
+    asset: chosen,
+    fullSize: fullPick ? fullPick.size : 0,
   }
   lastCheck.hasUpdate = compareVersions(latest, currentVersion) > 0
 
@@ -149,8 +183,11 @@ async function check() {
     notes: lastCheck.notes,
     htmlUrl: lastCheck.htmlUrl,
     size: lastCheck.asset ? lastCheck.asset.size : 0,
+    // patch = 只含变化的文件；full = 完整安装包
+    kind: lastCheck.asset ? lastCheck.asset.kind : '',
+    fullSize: lastCheck.fullSize,
     hasInstaller: Boolean(lastCheck.asset),
-    hasChecksum: Boolean(sha),
+    hasChecksum: Boolean(lastCheck.asset && lastCheck.asset.sha256),
     // 有更新、且这一版已经下好了 → 界面直接进「打开安装程序」，不再让用户白下一次
     downloaded,
     downloadedBytes: downloaded ? rec.bytes : 0,
@@ -185,6 +222,8 @@ function readRecord() {
     return {
       version,
       name,
+      // patch / full：决定「打开安装程序」时要不要带上 /D 指到当前安装目录
+      kind: raw.kind === 'patch' ? 'patch' : 'full',
       bytes: Number(raw.bytes) || 0,
       verify: String(raw.verify || ''),
       at: Number(raw.at) || 0,
@@ -253,6 +292,7 @@ function restore() {
     ok: true,
     downloaded: true,
     version: rec.version,
+    kind: rec.kind,
     bytes: rec.bytes,
     verify: rec.verify,
     at: rec.at,
@@ -365,6 +405,7 @@ function download(onProgress) {
           writeRecord({
             version: info.latest,
             name: path.basename(file),
+            kind: info.asset.kind,
             bytes: result.bytes,
             verify: result.verify,
             at: Date.now(),
@@ -403,11 +444,11 @@ function download(onProgress) {
           finish(fail('SIZE', `大小不符：期望 ${expectedSize}，实得 ${got}`))
           return
         }
-        // 校验：有 .sha256 就比哈希，没有就只报大小并明说（M8 §4.2）
+        // 校验：有 `<包名>.sha256` 就比哈希，没有就只报大小并明说（M8 §4.2）
         let verify = 'size'
-        if (info.sha256Asset) {
+        if (info.asset.sha256) {
           try {
-            const shaRes = await request(info.sha256Asset.url)
+            const shaRes = await request(info.asset.sha256.url)
             const hex = (String(shaRes.body).match(/[a-f0-9]{64}/i) || [''])[0].toLowerCase()
             const actual = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
             if (!hex || hex !== actual) {
@@ -448,9 +489,13 @@ function download(onProgress) {
  *
  * 只认持久记录，不认内存里的 `lastCheck`：重启后 `lastCheck` 是空的，
  * 而「打开安装程序」恰恰最常发生在重启之后。
+ * 返回值带上 `kind` —— 完整包是辅助式安装器（要用户点下一步），更新包则要
+ * 把安装目录显式指过去（它不知道该往哪写）。
  */
-function downloadedFile() {
-  return recordFile(readRecord())
+function downloaded() {
+  const rec = readRecord()
+  const file = recordFile(rec)
+  return file ? { file, kind: rec.kind, version: rec.version } : null
 }
 
 module.exports = {
@@ -462,7 +507,7 @@ module.exports = {
   cleanup,
   cleanupLegacyTemp,
   restore,
-  downloadedFile,
+  downloaded,
   compareVersions,
   parseVersion,
 }
