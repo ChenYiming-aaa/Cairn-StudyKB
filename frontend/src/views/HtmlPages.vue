@@ -11,6 +11,7 @@ import Badge from '../ui/Badge.vue'
 import Button from '../ui/SpringButton.vue'
 import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import SideDrawer from '../ui/SideDrawer.vue'
 import Skeleton from '../ui/Loading.vue'
 import { fileSize, shortTime } from '../utils/format'
 
@@ -165,13 +166,20 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="html-page">
+  <div class="html-page" :class="{ 'with-drawer': historyOpen }">
     <PageHeader
       title="学习页"
       sub="挑几条内容，生成一份能离线打开的单文件页面"
       icon="export"
     >
-      <Button size="sm" variant="ghost" icon="clock" @click="toggleHistory">
+      <Button
+        class="hist-btn"
+        :class="{ 'is-on': historyOpen }"
+        size="sm"
+        variant="ghost"
+        icon="clock"
+        @click="toggleHistory"
+      >
         历史
         <Badge v-if="historyTotal" tone="neutral">{{ historyTotal }}</Badge>
       </Button>
@@ -300,41 +308,26 @@ onMounted(() => {
       </section>
     </div>
 
-    <!-- 历史抽屉 -->
-    <aside v-if="historyOpen" class="drawer">
-      <header class="drawer-head">
-        <span>已生成的学习页</span>
-        <Button size="sm" @click="historyOpen = false">关闭</Button>
-      </header>
-      <!-- 与 .drawer-item 同构：标题条 + 一行说明。抽屉宽 320px，一句话占位会让它看起来是空的 -->
-      <ul v-if="historyLoading" class="drawer-list" role="status" aria-label="正在加载已生成的学习页">
-        <li v-for="i in 3" :key="i" class="drawer-item sk-drawer">
-          <Skeleton variant="text" width="74%" :index="i" />
-          <Skeleton variant="text" width="52%" height="10px" :index="i" />
-        </li>
-      </ul>
-      <p v-else-if="historyError" class="drawer-note error">{{ historyError }}</p>
-      <p v-else-if="!historyItems.length" class="drawer-note">还没有生成过学习页</p>
-      <ul v-else class="drawer-list">
-        <li v-for="entry in historyItems" :key="entry.id" class="drawer-item">
-          <button class="drawer-main" type="button" @click="openArtifact(entry)">
-            <span class="drawer-title">{{ entry.title }}</span>
-            <span class="drawer-sub">
-              {{ shortTime(entry.created_at) }} · {{ entry.item_count }} 条 ·
-              {{ fileSize(entry.size_bytes) }}
-            </span>
-          </button>
-          <button
-            class="drawer-del"
-            type="button"
-            title="删除这份学习页"
-            @click="removeArtifact(entry)"
-          >
-            <Icon name="x" :size="14" />
-          </button>
-        </li>
-      </ul>
-    </aside>
+    <!-- 历史抽屉：与问答页同一个组件（ui/SideDrawer.vue），标题、条数、行间距、
+         骨架、空态都共用一套，不再各写一份 -->
+    <SideDrawer
+      v-if="historyOpen"
+      title="已生成的学习页"
+      :total="historyTotal"
+      :items="historyItems"
+      :loading="historyLoading"
+      :error="historyError"
+      empty="还没有生成过学习页"
+      del-title="删除这份学习页"
+      @close="historyOpen = false"
+      @open="openArtifact"
+      @remove="removeArtifact"
+    >
+      <template #meta="{ item }">
+        {{ shortTime(item.created_at) }} · {{ item.item_count }} 条 ·
+        {{ fileSize(item.size_bytes) }}
+      </template>
+    </SideDrawer>
   </div>
 </template>
 
@@ -603,112 +596,13 @@ onMounted(() => {
   justify-content: center;
 }
 
-.drawer {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  /* 窗口窄的时候别把左边的选择器盖死：Ask 那边早已是 min()，这里原来写死 340px */
-  width: min(340px, 92vw);
-  display: flex;
-  flex-direction: column;
-  background: var(--c-bg-1);
-  border-left: 1px solid var(--c-border);
-  box-shadow: var(--shadow-md);
-  z-index: 20;
+/* 抽屉是浮层，会盖住页面右侧 —— 那里有「历史」按钮本身和「下载 HTML」，
+   都是要点的东西。宽窗下整页让出抽屉的宽度（问答页同一做法），
+   让位的是预览那一栏，选择器宽度不变；窄窗放不下，就让它盖上去 */
+@media (min-width: 1100px) {
+  .html-page.with-drawer {
+    padding-right: calc(var(--space-6) + min(420px, 40vw));
+  }
 }
 
-.drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--c-border);
-  font-size: var(--fs-sm);
-  color: var(--c-text-2);
-}
-
-.drawer-note {
-  margin: 0;
-  padding: var(--space-4);
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
-}
-
-.drawer-note.error {
-  color: var(--c-danger-ink);
-}
-
-.drawer-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  margin: 0;
-  padding: var(--space-2);
-  list-style: none;
-}
-
-.drawer-item {
-  display: flex;
-  align-items: stretch;
-  gap: var(--space-1);
-  border-radius: var(--radius-sm);
-}
-
-/* 骨架行：与 .drawer-main 同一个内边距、同一条两行骨架（标题 + 说明），
-   抽屉里没有可点的地方，所以不给悬停底色 */
-.drawer-item.sk-drawer {
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--space-2);
-}
-
-.drawer-item.sk-drawer:hover {
-  background: none;
-}
-
-.drawer-item:hover {
-  background: var(--c-bg-2);
-}
-
-.drawer-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-2);
-  border: none;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-}
-
-.drawer-title {
-  font-size: var(--fs-sm);
-  color: var(--c-text-1);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.drawer-sub {
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
-}
-
-.drawer-del {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  border: none;
-  background: none;
-  color: var(--c-text-3);
-  cursor: pointer;
-}
-
-.drawer-del:hover {
-  color: var(--c-danger-ink);
-}
 </style>

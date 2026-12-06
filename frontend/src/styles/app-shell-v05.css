@@ -282,6 +282,13 @@
   color: var(--c-danger-ink);
 }
 
+/* 历史抽屉的触发按钮：抽屉开着时不再是悬停灰底，而是主色底 —— 让「现在是打开状态」
+   看得出来。问答页与学习页共用一个开关形态，所以放在兼容层而不是某一页的 scoped 里 */
+.hist-btn.is-on {
+  color: var(--c-primary-ink);
+  background: var(--c-primary-soft);
+}
+
 /* ══ 骨架：唯一的全局定义在 app.css（.skeleton），这里不再覆盖 ══ */
 /* 2026-12-06：这一层原本也定义了一份 .skeleton（background-position 扫光），
    但它排在 app.css 之后 → 覆盖掉底色与圆角、却留下 app.css 的 ::after 扫光，

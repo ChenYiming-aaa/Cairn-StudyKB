@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, friendlyMessage, humanDetail, streamSSE } from '../api/client'
@@ -9,8 +9,8 @@ import { useUi } from '../composables/useUi'
 import AnimatedTabs from '../ui/AnimatedTabs.vue'
 import Badge from '../ui/Badge.vue'
 import Button from '../ui/SpringButton.vue'
-import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import SideDrawer from '../ui/SideDrawer.vue'
 import Skeleton from '../ui/Loading.vue'
 import { shortTime } from '../utils/format'
 import { usable } from '../utils/components'
@@ -253,11 +253,6 @@ watch(historyOpen, (open) => {
   if (open) loadHistory()
 })
 
-// 抽屉没有遮罩了（M7 §4 T7.3），Esc 是它唯一的「点外面关掉」替代
-function onKeydown(event) {
-  if (event.key === 'Escape' && historyOpen.value) setPanel('chat', true)
-}
-
 /** 点一条历史：把当时的问题、答案、来源恢复到主视图，**不再调模型** */
 async function openLog(id) {
   if (!id) return
@@ -309,7 +304,6 @@ onMounted(() => {
   restoreState()
   refreshHistoryCount()
   probeEmbed()
-  window.addEventListener('keydown', onKeydown)
 })
 
 // 状态一变就落一次会话：跳去原文再点「检索」回来，还能看到刚才那批结果
@@ -318,7 +312,6 @@ watch([tab, question, hits, hitsQuery, hitsFallback], saveState, { deep: true })
 // 组件装好/卸载后重新探测（6-1）：原来只在 onMounted 问一次，装完回来还挂着「去安装」
 watch(componentsTick, probeEmbed)
 
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 async function runSearch() {
   const q = question.value.trim()
@@ -597,60 +590,34 @@ watch(question, () => {
     </div>
 
     <!-- 问答历史抽屉（T3.12 / T7.3）：保留浮层形态，但不铺半透明遮罩 —— 抽屉关掉后
-         页面上不残留任何挡住点击的层；开着时按 Esc 或点「关闭」收起 -->
-    <aside v-if="historyOpen" class="hist-drawer" aria-label="问答历史">
-      <header class="hist-head">
-        <h2 class="section-title">问答历史</h2>
-        <span class="hist-total">共 {{ historyTotal }} 条</span>
-        <button class="btn btn-sm" type="button" @click="toggleHistory">关闭</button>
-      </header>
-
-      <!-- 历史还没到时排三条与 .hist-item 同构的占位：问句 + 预览 + 时间。
-           抽屉高度不跟着加载跳，读起来是「记录马上就来」而不是「抽屉是空的」 -->
-      <div v-if="historyLoading" class="hist-skeletons" role="status">
-        <span class="sr-only">正在加载问答历史</span>
-        <div v-for="i in 3" :key="i" class="hist-skeleton">
-          <Skeleton variant="text" width="86%" :index="i" />
-          <Skeleton variant="text" width="64%" height="10px" :index="i" />
-          <Skeleton variant="text" width="34%" height="10px" :index="i" />
-        </div>
-      </div>
-      <p v-else-if="historyError" class="state-error">{{ historyError }}</p>
-      <p v-else-if="!historyItems.length" class="state-empty">
-        还没有问答记录，问一次就会出现在这里
-      </p>
-
-      <ul v-else class="hist-list">
-        <li
-          v-for="log in historyItems"
-          :key="log.id"
-          class="hist-item"
-          :class="{ on: currentLogId === log.id }"
-        >
-          <button class="hist-main" type="button" @click="openLog(log.id)">
-            <span class="hist-q">
-              <span v-if="log.no_result" class="badge badge-warn">无结果</span>
-              <span v-else-if="log.error_code" class="badge badge-warn">出错</span>
-              {{ log.question }}
-            </span>
-            <span class="hist-preview">{{ log.answer_preview }}</span>
-            <span class="hist-meta">
-              {{ shortTime(log.created_at) }}
-              <template v-if="log.source_count"> · 来源 {{ log.source_count }} 段</template>
-              <template v-if="log.completion_tokens"> · {{ log.completion_tokens }} tokens</template>
-            </span>
-          </button>
-          <button
-            class="hist-del"
-            type="button"
-            title="删除这条记录"
-            @click.stop="removeLog(log.id)"
-          >
-            <Icon name="x" :size="14" />
-          </button>
-        </li>
-      </ul>
-    </aside>
+         页面上不残留任何挡住点击的层；开着时按 Esc 或点「关闭」收起。
+         外壳与「一行记录」的语法走 ui/SideDrawer.vue，与学习页那份历史是同一个组件 -->
+    <SideDrawer
+      v-if="historyOpen"
+      title="问答历史"
+      :total="historyTotal"
+      :items="historyItems"
+      :loading="historyLoading"
+      :error="historyError"
+      empty="还没有问答记录，问一次就会出现在这里"
+      :active-id="currentLogId"
+      del-title="删除这条记录"
+      @close="toggleHistory"
+      @open="(log) => openLog(log.id)"
+      @remove="(log) => removeLog(log.id)"
+    >
+      <template #title="{ item }">
+        <span v-if="item.no_result" class="badge badge-warn">无结果</span>
+        <span v-else-if="item.error_code" class="badge badge-warn">出错</span>
+        {{ item.question }}
+      </template>
+      <template #preview="{ item }">{{ item.answer_preview }}</template>
+      <template #meta="{ item }">
+        {{ shortTime(item.created_at) }}
+        <template v-if="item.source_count"> · 来源 {{ item.source_count }} 段</template>
+        <template v-if="item.completion_tokens"> · {{ item.completion_tokens }} tokens</template>
+      </template>
+    </SideDrawer>
   </div>
 </template>
 
@@ -893,12 +860,6 @@ watch(question, () => {
   padding: 0 1px;
 }
 
-.state-empty {
-  margin: var(--space-6) 0;
-  font-size: var(--fs-sm);
-  color: var(--c-text-3);
-}
-
 .skeletons {
   display: flex;
   flex-direction: column;
@@ -923,28 +884,7 @@ watch(question, () => {
   gap: var(--space-2);
 }
 
-/* 与 .hist-item 同高的三条：padding space-3、行距 4px */
-.hist-skeletons {
-  flex: 1;
-  min-height: 0;
-  padding: var(--space-2);
-}
-
-.hist-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: var(--space-2);
-  padding: var(--space-3);
-}
-
 /* ── 问答历史（T3.12）──────────────────────────── */
-/* 抽屉开着时按钮不再只是悬停灰底，而是主色底 —— 让「现在是打开状态」看得出来 */
-.hist-btn.is-on {
-  color: var(--c-primary-ink);
-  background: var(--c-primary-soft);
-}
-
 /* 计数胶囊改用 ui/Badge（与学习页的历史按钮同一枚），不再各写一份 11px 胶囊 */
 .hist-loaded {
   margin: var(--space-3) 0 0;
@@ -954,128 +894,6 @@ watch(question, () => {
   border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
   color: var(--c-text-2);
-}
-
-/* T7.3：从「遮罩 + 抽屉」改成纯浮层。遮罩会盖住整页（连顶栏都点不到），
-   而历史抽屉不是模态 —— 用户还可能想边看历史边改问题。 */
-.hist-drawer {
-  position: fixed;
-  top: var(--h-topbar);
-  right: 0;
-  bottom: 0;
-  z-index: 40;
-  width: min(420px, 92vw);
-  display: flex;
-  flex-direction: column;
-  background: var(--c-bg-1);
-  border-left: 1px solid var(--c-border);
-  box-shadow: var(--shadow-md);
-  /* 非模态，所以不加遮罩；但出场要和设置弹窗同一个节奏（140ms 淡入），
-     否则"打开一块面板"在这个应用里有三种不同的出场手感 */
-  opacity: 1;
-  transition: opacity var(--dur-overlay) var(--ease-out);
-
-  @starting-style {
-    opacity: 0;
-  }
-}
-
-.hist-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-bottom: 1px solid var(--c-border);
-}
-
-.hist-head .section-title {
-  margin: 0;
-}
-
-.hist-total {
-  margin-right: auto;
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
-}
-
-.hist-list {
-  list-style: none;
-  margin: 0;
-  padding: var(--space-2);
-  overflow-y: auto;
-  flex: 1;
-}
-
-.hist-item {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  border-radius: var(--radius-sm);
-  margin-bottom: var(--space-2);
-  border: 1px solid transparent;
-}
-
-.hist-item:hover {
-  background: var(--c-bg-2);
-}
-
-.hist-item.on {
-  border-color: var(--c-primary);
-  background: var(--c-primary-soft);
-}
-
-.hist-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--space-3);
-  border: none;
-  background: none;
-  text-align: left;
-  font-size: var(--fs-sm);
-  color: var(--c-text-1);
-}
-
-.hist-q {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hist-preview {
-  color: var(--c-text-2);
-  font-size: var(--fs-xs);
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.hist-meta {
-  color: var(--c-text-3);
-  font-size: 11px;
-}
-
-.hist-del {
-  width: 30px;
-  border: none;
-  background: none;
-  color: var(--c-text-3);
-  font-size: 16px;
-  line-height: 1;
-  border-radius: var(--radius-sm);
-}
-
-.hist-del:hover {
-  color: var(--c-danger-ink);
-  background: var(--c-bg-2);
 }
 
 .badge-warn {
