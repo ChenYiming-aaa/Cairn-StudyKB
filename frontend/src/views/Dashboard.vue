@@ -356,4 +356,39 @@ onMounted(load)
     grid-column: span 2;
   }
 }
+
+/* ── 手机档 ──
+   四张数卡保持 2×2：一列会变成一条长竖条，四张卡要滑三屏才看完；
+   两列在 375 宽下每张还有 165px，够放「12px 标签 + 30px 数字」。
+   收的是页边距与卡内边距 —— 这里省下的是每张卡两侧各 4px 与整页 12px。 */
+@media (max-width: 899px) {
+  .dashboard {
+    padding: var(--space-3) var(--space-3) var(--space-6);
+  }
+
+  .grid {
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+
+  .card {
+    padding: var(--space-3);
+  }
+
+  .card-value {
+    font-size: 26px;
+  }
+
+  /* 分类名一列在手机上收窄：120px 会把「人工智能与机器学习」这类名字一律截成
+     「人工智能…」，而那一列本来只是给人对号的 */
+  .cat {
+    grid-template-columns: 92px minmax(0, 1fr) 32px;
+    gap: var(--space-1);
+    min-height: 32px;
+  }
+
+  .sk-cat-row {
+    grid-template-columns: 92px minmax(0, 1fr) 32px;
+  }
+}
 </style>

@@ -504,4 +504,41 @@ onBeforeUnmount(() => {
 .sub-row .type {
   color: var(--c-text-2);
 }
+
+/* ── 手机档 ──
+   一行里挤着「状态徽标 + 类型 + N 步 + 百分比 + 按钮 + 时间」，390 宽下放不开：
+   原来靠 `.grow` 把按钮推到右边，屏一窄按钮就顶到类型名上。改成允许换行，
+   并且把 `.grow` 在手机档关掉 —— 换行之后它那点剩余宽度会把「重试」单独挤到下一行左侧，
+   反而更乱。时间用 margin-left:auto 自己贴右。 */
+@media (max-width: 899px) {
+  .tasks {
+    padding: var(--space-3) var(--space-3) var(--space-6);
+  }
+
+  .row {
+    padding: var(--space-3);
+  }
+
+  .row-main {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .grow {
+    display: none;
+  }
+
+  .time {
+    margin-left: auto;
+  }
+
+  .sub-rows {
+    padding-left: var(--space-2);
+  }
+
+  .sub-row {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+  }
+}
 </style>

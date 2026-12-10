@@ -170,4 +170,38 @@ function goReview() {
   background: var(--c-bg-2);
   color: var(--c-text-1);
 }
+
+/* ── 手机档 ──
+   这一行在 390 宽下会差 20–30px：三段数字 + 「详情 →」挤不下，硬排会把「详情 →」切掉半个字。
+   两个动作：间距收一档，并允许整行横向滑动（滚到底就露出「详情 →」）——
+   不折行，因为折行后这四段会变成两行三段的碎片，比截断更难读。 */
+@media (max-width: 899px) {
+  .today-bar {
+    gap: var(--space-2);
+    height: 42px;
+    padding: 0 var(--space-3);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .today-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cell {
+    gap: 4px;
+  }
+
+  .cell b {
+    font-size: var(--fs-md);
+  }
+
+  .cell-label {
+    font-size: var(--fs-xs);
+  }
+
+  .more {
+    padding: var(--space-1);
+  }
+}
 </style>

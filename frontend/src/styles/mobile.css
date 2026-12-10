@@ -1,0 +1,278 @@
+/* Cairn · 手机档（≤899px）
+ *
+ * 这一层只做三件事，别的都不在这里：
+ *   1. 外壳：顶栏高度/安全区、底部导航占位、页面高度用动态视口；
+ *   2. 全站性的触控与输入规则：触控区下限、输入框 16px 防缩放、去掉点击高亮；
+ *   3. 跨组件的结构（知识库三栏 → 单栏），因为它要同时改 SidePanel / ItemList / ItemDetail
+ *      三个组件里的元素，写在任何一个组件的 scoped 里都只能改到一部分。
+ *
+ * 各页自己的移动端排版写在各自的 `<style scoped>` 里 —— 那里的选择器天然赢过
+ * 同文件的桌面规则，不必靠 import 顺序去赌。本文件里凡是覆盖组件样式的规则，
+ * 一律加一级父类（`.knowledge-page .workspace`）把特异性抬到 0,2,0 以上。
+ *
+ * 引入位置：main.js，必须在 app-shell-v05.css 之后。
+ */
+
+@media (max-width: 899px) {
+  :root {
+    /* 顶栏 48（桌面 52）：手机上一行图标 + 一行标题就够，多出来的 4px 给内容。
+       `--h-topbar` 同时被 SideDrawer 的 top 与 ExamReview 的高度算式读，
+       所以安全区必须算进这个变量，否则刘海机上抽屉会被顶栏压住一截。 */
+    --h-topbar: calc(48px + env(safe-area-inset-top, 0px));
+    /* 跳转定位的落点留白：顶栏比桌面矮，但滚动目标上方还要留一档呼吸 */
+    --scroll-offset: 88px;
+    /* 底部导航占位。外壳是 flex 列，导航在流里，这个变量只给「贴底的浮层」用。
+       算式抄自 `.mtb`：格 52 + 上下内边距 6+6 + 上边线 1 = **65**（早先写 64，
+       实测底栏高 65，贴底浮层会被压住 1px）。改底栏的盒子就必须改这里。 */
+    --tabbar-h: calc(52px + 12px + 1px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* 横屏时 iOS 会自动放大正文（text inflation），一套 13px 的界面被拉成 17px
+     之后行高全乱。声明 100% 就是「按我写的来」。 */
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  html,
+  body {
+    /* 整页不跟着橡皮筋滚：滚动都发生在内层容器里，页面级的 overscroll 只会
+       在 iOS 上把整屏顶出一块白边，或者触发下拉刷新把应用刷掉。 */
+    overscroll-behavior-y: none;
+  }
+
+  /* 应用外壳：用动态视口高度。100% 在移动浏览器上取的是「大视口」（地址栏收起后
+     的高度），底部导航会被地址栏顶掉一截；100dvh 跟着可视区走。
+     老浏览器不认 dvh 时退回 100%，行为与改前一致。 */
+  .shell {
+    height: 100%;
+    height: 100dvh;
+    overflow-x: clip;
+  }
+
+  /* ── 顶栏 ──
+     手机档只留：品牌标 + 页面名 +（连接状态·任务·采集·设置）。
+     桌面那排文字导航整组交给底部导航，这里必须真正不渲染，不能只 visibility: hidden。 */
+  .topbar {
+    gap: var(--space-1);
+    padding: 0 var(--space-3);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: max(var(--space-3), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--space-3), env(safe-area-inset-right, 0px));
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  /* ── 触控与输入 ── */
+
+  /* iOS 只在字号 <16px 时对聚焦的输入框做自动放大，而一放大页面就横向滚出去，
+     键盘收起后也不会自己缩回来。整站正文 14px 是刻意的，输入框在手机档统一 16px。 */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  /* 输入类控件的最小可点高度：34px 是鼠标档的尺寸，手指按上去会点空 */
+  input:not([type='checkbox']):not([type='radio']),
+  textarea,
+  select {
+    min-height: 40px;
+  }
+
+  /* 点按高亮：Android Chrome 会在被点的元素上盖一层蓝灰，和主色打架 */
+  a,
+  button,
+  label,
+  [role='button'] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 全站按钮的触控下限。只抬 md/lg，不碰 sm —— 密集列表里的「重试」「刷新」
+     抬到 44px 会把行高撑破，而它们本来就挨着足够的留白。 */
+  .btn {
+    min-height: 40px;
+  }
+
+  /* 图标按钮（32×32）在手机上太窄，左右各补 4px 内边距而不是改尺寸：
+     改了尺寸顶栏就排不下四个动作了。 */
+  .nav-icon,
+  .nav-action {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  /* 长文里的表格与代码块：只让它们自己滚，不把整页顶出横向滚动条 */
+  .prose table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .prose {
+    max-width: none;
+    font-size: 15px;
+    line-height: 1.8;
+  }
+
+  img,
+  video,
+  canvas,
+  svg {
+    max-width: 100%;
+  }
+
+  /* 空态在手机上是整屏唯一的焦点，上下留白可以少一点，但字不能挤 */
+  .state {
+    padding: var(--space-6) var(--space-4);
+  }
+
+  /* ── 知识库：三栏 → 单栏 ──
+     桌面是「筛选 | 列表 | 详情」三列并排；375px 宽下三列各剩 120px，谁都不够读。
+     手机档改成：列表占满，点一条进详情（详情占满），筛选变成从左侧滑出的抽屉。 */
+  .knowledge-page .workspace {
+    position: relative;
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .knowledge-page .workspace > .side-panel,
+  .knowledge-page .workspace > .list-panel,
+  .knowledge-page .workspace > .detail-col {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  /* 列表：不进详情时是唯一可见的一栏。左边框与阴影都去掉 —— 它现在贴满屏宽 */
+  .knowledge-page .workspace > .list-panel {
+    left: 0;
+    z-index: 1;
+    border-right: 0;
+    box-shadow: none;
+  }
+
+  /* 两个侧栏在手机档都不该再收成窄条：列表是唯一的一栏，筛选是抽屉 ——
+     它们里面的 RailToggle 与竖排标签没有意义。
+     这里的 `!important` 是为了压住 `v-show` 写在元素上的内联 display:none：
+     SidePanel 的 rail/panel-body 靠 v-show 切换，收起状态下 body 是 inline none。 */
+  .knowledge-page .workspace > .side-panel .rail {
+    display: none !important;
+  }
+
+  .knowledge-page .workspace > .side-panel .panel-body {
+    display: flex !important;
+  }
+
+  /* 拖拽手柄：手机上栏宽是满屏，没有「拖宽」这回事 */
+  .knowledge-page .workspace > .side-panel > .split-handle {
+    display: none;
+  }
+
+  /* 抽屉里的筛选行：桌面是 28px 行高（鼠标点得准），手指点 28px 会连点两条。
+     只抬「整行可点」的那几种，不动徽标与计数这类纯展示元素。 */
+  .knowledge-page .workspace > .side-panel:not(.list-panel) :is(.row, .node, .section-head) {
+    min-height: 40px;
+  }
+
+  .knowledge-page .workspace > .side-panel:not(.list-panel) .chip {
+    min-height: 34px;
+    padding-top: 0;
+    padding-bottom: 0;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .knowledge-page.is-detail .workspace > .list-panel {
+    display: none;
+  }
+
+  /* 进详情之后，今日条与工具条都是「列表页的东西」：留着它们会把详情内容
+     往下推 100px，而详情自己已经带了一条返回栏。手机上读正文最缺的就是高度。 */
+  .knowledge-page.is-detail > .today-bar,
+  .knowledge-page.is-detail > .m-kb-bar {
+    display: none;
+  }
+
+  /* 详情：默认不占位（display:none 而不是 visibility，免得内部 PDF/编辑器仍在跑） */
+  .knowledge-page .workspace > .detail-col {
+    z-index: 1;
+    display: none;
+  }
+
+  .knowledge-page.is-detail .workspace > .detail-col {
+    display: flex;
+  }
+
+  /* 筛选：从左侧滑出的抽屉。宽度取 86vw 与 320 的较小值 —— 留一条缝让人看见
+     「后面还是列表」，也是「点外面关掉」的落点。
+     `:not(.list-panel)` 是必须的：ItemList 的根节点也是 `.side-panel`，
+     少了它列表会跟抽屉一起被推到屏幕左边（首屏一片空白）。 */
+  .knowledge-page .workspace > .side-panel:not(.list-panel) {
+    left: 0;
+    z-index: 30;
+    width: min(86vw, 320px);
+    border-right: 1px solid var(--c-border);
+    box-shadow: var(--shadow-md);
+    transform: translateX(-102%);
+    transition: transform var(--dur-enter) var(--ease-out);
+  }
+
+  .knowledge-page.is-filter-open .workspace > .side-panel:not(.list-panel) {
+    transform: none;
+  }
+
+  /* 抽屉打开时的遮罩：只压一层很浅的暗，不抢抽屉本身。
+     进出都是一段 180ms 淡变（与抽屉的滑出同长），不是「打开用 keyframes、关闭靠 v-if 摘节点」——
+     那样关闭时遮罩一帧消失、抽屉还在滑，最后 180ms 是「没有遮罩的抽屉」在动。 */
+  .knowledge-page .m-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    border: 0;
+    padding: 0;
+    background: var(--overlay-scrim-soft);
+    transition: opacity var(--dur-enter) var(--ease-out);
+  }
+
+  .m-scrim-enter-from,
+  .m-scrim-leave-to {
+    opacity: 0;
+  }
+
+  /* 详情栏是「返回条 + 详情」两段。`.detail` 自己写着 height:100%，
+     放在 flex 列里会顶出返回条的高度，所以在这里改成按剩余空间分配。 */
+  .knowledge-page .detail-col > .detail {
+    height: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 899px) and (prefers-reduced-motion: reduce) {
+  .knowledge-page .workspace > .side-panel {
+    transition: none;
+  }
+
+  .knowledge-page .m-scrim {
+    animation: none;
+  }
+}
+
+/* 只在手机档出现的元素（底部导航的兄弟、移动专用工具条） */
+.m-only {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .m-only {
+    display: revert;
+  }
+
+  /* 桌面专用（顶栏的文字导航、栏宽开关）：手机档一律不渲染 */
+  .d-only {
+    display: none !important;
+  }
+}

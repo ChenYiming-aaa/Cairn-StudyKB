@@ -7,7 +7,10 @@ import IngestPanel from './components/IngestPanel.vue'
 import RailToggle from './components/RailToggle.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import Icon from './ui/Icon.vue'
+import MobileTabBar from './ui/MobileTabBar.vue'
 import { installResponsiveLayout, useLayout } from './composables/useLayout'
+import { useImmersive } from './composables/useImmersive'
+import { useMobile } from './composables/useMobile'
 import { useComponentInstall } from './composables/useComponentInstall'
 import { useSettings } from './composables/useSettings'
 import { useTasks } from './composables/useTasks'
@@ -17,6 +20,8 @@ import { useUi } from './composables/useUi'
 
 const router = useRouter()
 const route = useRoute()
+// 手机档（≤899px）：顶栏换成「品牌 + 页面名 + 动作」，导航整组挪到底部
+const isMobile = useMobile()
 const { toasts, error: toastError, ok: toastOk, info: toastInfo, dismiss } = useToast()
 const {
   pasteOpen, pasteSeed, openPaste, closePaste, requestRefresh, openItem, refreshTick,
@@ -27,7 +32,7 @@ const {
 } = useUi()
 // 主题（T6.7）：localStorage 已经在 theme-boot.js 里上过一次，这里用后端的真源对齐
 const { load: loadSettings } = useSettings()
-const { adopt: adoptAppearance } = useTheme()
+const { adopt: adoptAppearance, fontSize: themeFontSize } = useTheme()
 // T7.0：Ctrl+B 收左栏，Ctrl+Shift+B 收条目列表（T7.2 起列表按钮在顶栏）
 const { toggle, isPanelCollapsed, setPanel } = useLayout()
 // T7.4：任务挪到右侧图标组，角标是「未完成」（排队 + 进行中）
@@ -51,6 +56,43 @@ let uninstallResponsive = null
 const connText = computed(() =>
   backend.value === 'ok' ? '已连接' : backend.value === 'down' ? '未连接' : '连接中'
 )
+
+/**
+ * 手机档顶栏的那一个页面名。
+ *
+ * 桌面靠那排文字导航回答「我在哪儿」；手机档导航挪到底部之后，顶栏只剩品牌标，
+ * 用户就失去了位置感。名字取路由 `meta.title`，找不到时退回品牌名。
+ */
+const pageTitle = computed(() => route.meta?.title || 'Cairn')
+
+// 沉浸模式（答题中）：底部导航收起，底部留一条 20px 的拉手把它叫回来
+const {
+  wanted: immersiveWanted,
+  tucked: tabbarTucked,
+  hint: immersiveHint,
+  reveal: revealTabbar,
+} = useImmersive()
+
+/**
+ * 拉手上的上滑：记起点，往上拖过 12px 就唤出。
+ *
+ * 用 `passive` 监听、不 `preventDefault` —— 这条拉手很矮，手指从它上面划出去
+ * 其实是「接着滚内容」也很正常，拦掉滚动会让人以为页面卡住了。
+ */
+let grabStartY = 0
+
+function onGrabStart(event) {
+  grabStartY = event.touches?.[0]?.clientY ?? 0
+}
+
+function onGrabMove(event) {
+  if (!grabStartY) return
+  const dy = (event.touches?.[0]?.clientY ?? 0) - grabStartY
+  if (dy < -12) {
+    grabStartY = 0
+    revealTabbar()
+  }
+}
 
 /** 输入框里按 Ctrl+B 是「加粗」之类的编辑器语义，不该折叠侧栏 */
 function isTyping(target) {
@@ -144,6 +186,14 @@ onBeforeUnmount(() => {
 // 切页时把指示条滑到新位置（等 DOM 的 .on 换过去再量）
 watch(() => route.path, () => nextTick(measureNav))
 
+// 断点切换：手机档整组导航是 v-if 摘掉的，回到桌面时它刚挂回来还没有宽度，
+// 靠 resize 那一次量会量到 null。等 DOM 落定再量一遍。
+watch(isMobile, () => nextTick(measureNav))
+
+// 字号档位变化不触发 resize，但顶栏导航的文字宽度全变了 ——
+// 不重测的话那条 2px 指示线停在旧位置上（与 AnimatedTabs 同一个毛病）
+watch(themeFontSize, () => nextTick(measureNav))
+
 // 采集/整理落库、切页之后都可能有新任务进来，这两种时机顺手对齐角标
 watch(refreshTick, refreshTasks)
 watch(() => route.path, refreshTasks)
@@ -194,17 +244,37 @@ function onOpen(itemId) {
   router.push('/')
   openItem(itemId)
 }
+
+/**
+ * 手机档要不要把顶栏那颗「采集」让给页面。
+ *
+ * 知识库页自己在工具条上有一颗带字的「采集」，同一屏再放一颗顶栏的是重复；
+ * 其余几页（检索 / 导出 / 练习 / 复习 / 任务 / 仪表盘）没有自己的入口，
+ * 顶栏这颗就得留着 —— 否则在那些页上「采集」这个主操作直接消失。
+ */
+const hideCollect = computed(() => isMobile.value && route.path === '/')
 </script>
 
 <template>
-  <div class="shell">
+  <div
+    class="shell"
+    :class="{
+      'is-immersive': immersiveWanted,
+      'is-immersive-open': immersiveWanted && !tabbarTucked,
+    }"
+  >
     <header class="topbar">
       <div class="brand">
         <img class="brand-mark" src="/logo.svg" alt="" width="22" height="22" />
         <span class="brand-name">Cairn</span>
       </div>
 
-      <nav ref="navRef" class="nav" aria-label="主导航">
+      <!-- 手机档：品牌标之后是当前页名（导航在底部，这一行是唯一的位置提示） -->
+      <span v-if="isMobile" class="m-title">{{ pageTitle }}</span>
+
+      <!-- 桌面：五个入口。手机档整组交给底部导航，这里不渲染 ——
+           只藏起来的话，读屏与 Tab 键仍会撞上一排看不见的链接 -->
+      <nav v-if="!isMobile" ref="navRef" class="nav" aria-label="主导航">
         <router-link to="/" class="nav-item" exact-active-class="on">
           <Icon name="library" :size="16" />
           <span>知识库</span>
@@ -248,7 +318,7 @@ function onOpen(itemId) {
            前两项。现在收到导航末尾、用一条竖线隔开：**导航的位置因此完全由品牌决定**，
            切页时开关整组出现/消失也不会推动导航（它后面的空白 spacer 吸收掉）。
            两栏都只在知识库页存在，别的页面不显示。 -->
-      <template v-if="hasList">
+      <template v-if="hasList && !isMobile">
         <span class="topbar-sep" aria-hidden="true" />
         <div class="layout-tools">
           <RailToggle target="sidebar" />
@@ -264,10 +334,11 @@ function onOpen(itemId) {
         class="env-flag"
         type="button"
         title="还有一项没配好，点了去补"
+        aria-label="还差一步，点了去补"
         @click="router.push('/setup')"
       >
         <Icon name="alert" :size="16" />
-        还差一步
+        <span class="env-flag-text">还差一步</span>
       </button>
 
       <!-- 右侧分两段（T7.4）：先「现在怎么样」——连接状态；再「能做什么」——
@@ -297,6 +368,7 @@ function onOpen(itemId) {
 
       <!-- aria-label 与可见文字一致：窄窗（<1180）会把文字收掉，没有它按钮就没有可访问名称 -->
       <button
+        v-if="!hideCollect"
         class="nav-action nav-action-primary"
         type="button"
         aria-label="采集内容"
@@ -318,7 +390,45 @@ function onOpen(itemId) {
       </button>
     </header>
 
-    <router-view />
+    <!-- 页面切换（手机档）：进出**重叠**淡化 + 4px 位移。
+         早先是 `mode="out-in"`（先淡出 110ms 再淡入 180ms），实测点一下到新页稳定
+         要 484ms、连点三个页签 866ms —— 导航已经跳到新格，内容还在路上。改成默认
+         的同时进行：离场那位改绝对定位（`.page-host` 提供定位父级），新页立刻开始
+         淡入，总时长就是较长的那个 180ms。
+         桌面不加过渡 —— 那里的页面各自带内部滚动容器，整页做位移会让长文阅读
+         在切页时「跟着滑一下」；`page-off` 没有定义任何类，等于无过渡。
+         这里**只有一个 `<Transition>`**：早先是 `<Transition v-if>` + `<component v-else>`，
+         两个分支是不同的 vnode 类型，跨 899px 断点（iPad 竖↔横）会把整页卸载重挂，
+         草稿、滚动位置、开关状态全丢。 -->
+    <div class="page-host">
+      <router-view v-slot="{ Component }">
+        <Transition :name="isMobile ? 'page' : 'page-off'">
+          <component :is="Component" :key="route.path" />
+        </Transition>
+      </router-view>
+    </div>
+
+    <!-- 底部导航：只在手机档挂载（不是隐藏）。桌面上它根本不存在，
+         所以也没有「Tab 键穿过一排看不见的链接」的问题 -->
+    <MobileTabBar v-if="isMobile" />
+
+    <!-- 沉浸模式的拉手（答题时）：导航收起后，这条 20px 的窄边是**唯一**的入口。
+         没有它，用户会认为导航消失了、这一页退不出去 —— 所以它不是可有可无的装饰。
+         上滑或点一下都能唤出；唤出后 4.5s 自己收回。 -->
+    <button
+      v-if="isMobile && immersiveWanted"
+      class="m-grab"
+      :class="{ 'is-lifted': !tabbarTucked }"
+      type="button"
+      aria-label="显示底部导航"
+      @click="revealTabbar"
+      @touchstart.passive="onGrabStart"
+      @touchmove.passive="onGrabMove"
+      @touchend="grabStartY = 0"
+    >
+      <span class="m-grab-pill" aria-hidden="true" />
+      <span v-if="immersiveHint" class="m-grab-hint">上滑显示导航</span>
+    </button>
 
     <SettingsDialog />
 
@@ -797,6 +907,241 @@ function onOpen(itemId) {
 
   .toast {
     animation: none;
+  }
+}
+
+/* ══ 手机档（≤899px）══
+   顶栏从「品牌 + 五格文字导航 + 三组动作」收成「品牌 · 页名 …… 四个图标」。
+   位置感的来源从导航换成页名，动作一个不少（连接状态、任务、采集、设置）。
+   几何与安全区在 styles/mobile.css 里给，这里只管这一条顶栏内部怎么排。 */
+@media (max-width: 899px) {
+  /* gap 必须在这里改：`.topbar` 的桌面间距是本组件 scoped 里写的（0,2,0），
+     styles/mobile.css 的裸类选择器压不过它 */
+  .topbar {
+    gap: var(--space-1);
+  }
+
+  .brand-name {
+    display: none;
+  }
+
+  .m-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-md);
+    font-weight: 600;
+    letter-spacing: var(--ls-title);
+    color: var(--c-text-1);
+  }
+
+  /* 页名之后把所有动作推到右边；标题自己吃掉中间的空 */
+  .m-title + .topbar-spacer,
+  .topbar-spacer {
+    flex: 1;
+  }
+
+  /* 桌面那两条分组竖线在手机档没有意义（左右各只剩一组） */
+  .topbar-sep {
+    display: none;
+  }
+
+  /* 采集在知识库页交给页面自己的工具条（那一颗带字，就在列表上方）；
+     其余页面没有别的入口，这颗留着 —— 由 `hideCollect` 决定渲染不渲染，
+     这里不再用 display 藏，免得读屏与 Tab 键撞上一个看不见的主操作。 */
+  .nav-action-primary {
+    border-radius: 999px;
+  }
+
+  .env-flag {
+    padding: 2px var(--space-1);
+  }
+
+  .env-flag-text {
+    display: none;
+  }
+
+  /* 提示条：桌面贴右下，手机档要躲开底部导航，并占满可用宽度 */
+  .toast-stack {
+    inset: auto var(--space-3) calc(var(--tabbar-h) + var(--space-3)) var(--space-3);
+    max-width: none;
+  }
+
+  .toast {
+    max-width: none;
+  }
+
+  /* 沉浸时导航不在流里：提示条贴着那条拉手，别悬在屏幕中间 */
+  .shell.is-immersive .toast-stack {
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px) + var(--space-3));
+  }
+
+  /* 唤出态：导航浮在底部，提示条要抬到它上面 */
+  .shell.is-immersive-open .toast-stack {
+    bottom: calc(var(--tabbar-h) + var(--space-3));
+  }
+
+  /* 演示横幅同理：贴着底部导航上沿，否则会把五格盖掉三格 */
+  .demo-bar {
+    bottom: var(--tabbar-h);
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    padding: 6px var(--space-3);
+  }
+}
+
+/* ── 沉浸模式的拉手 ──
+   只在手机档、且页面请求沉浸时渲染。高度 20px：换来 44px 的正文空间
+   （导航 64px 收走），同时留下一条看得见、摸得到的「这里还有东西」。
+   安全区单独算在高度里，全面屏的小白条不会压住它。 */
+.m-grab {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: calc(20px + env(safe-area-inset-bottom, 0px));
+  padding: 0 0 env(safe-area-inset-bottom, 0px);
+  border: 0;
+  border-top: 1px solid var(--c-border);
+  background: var(--c-bg-1);
+  /* 页面里沉底的动作条自己带 z-index（`.q-actions` 是 2，`position: sticky` 会生成层叠
+     上下文），不抬起来的话那句「上滑显示导航」会被压在「先选一个再答」下面 ——
+     两行字叠在一起，看着像渲染坏了。抬到内容之上、浮起态导航（40）之下。 */
+  z-index: 35;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+/* 导航已经浮上来时它被压住：别在导航底下再留一条亮线 */
+.m-grab.is-lifted {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.m-grab-pill {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--c-text-3);
+  opacity: 0.42;
+}
+
+/* 第一次进沉浸时的一句引导：浮在拉手上方，2.8s 后自己消失（pointer-events: none，
+   不挡下面那颗「答完了」） */
+.m-grab-hint {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  /* 基础位移写在规则里，关键帧结束回落到它 —— 只靠关键帧的话，
+     动画一结束（fill-mode: backwards）会跳回左对齐 */
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  background: var(--c-bg-1);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--c-text-2);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: m-grab-hint-in var(--dur-enter) var(--ease-out) backwards;
+}
+
+@keyframes m-grab-hint-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* ── 横屏：引导语搬进拉手那条 20px 的带子里 ──
+   横屏的底部没有一块「空着的地方」给它：右边是粘在底部的「答完了」，左边是题干最后几行。
+   浮在上方无论偏哪边都会盖住内容（实测会正好压在「先选一个再答」上）。
+   这条带子本来就只有一个小圆角拉手，旁边正好空着 —— 让它们并排。 */
+@media (max-width: 899px) and (orientation: landscape) {
+  .m-grab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+
+  .m-grab-hint {
+    position: static;
+    bottom: auto;
+    left: auto;
+    transform: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    /* 20px 的带子里放不下一圈 5px 的内边距 + 边框，这里只留字 */
+    animation: none;
+  }
+}
+
+/* ── 转场宿主 ──
+   离场页要绝对定位才不会把新页往下推，所以需要一个定位父级。它取代了原先
+   页面直接做 `.shell` 的 flex 子项：仍然是「占满顶栏与底栏之间、内部再纵向分」，
+   各页根节点那句 `flex: 1; min-height: 0` 在这里照样成立。 */
+.page-host {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ── 页面切换：进出重叠淡化 + 4px 位移 ──
+   时长只走令牌：进场 --dur-enter(180)、退场 --dur-exit(110)。
+   两段同时跑，退场短于进场 → 读起来是「旧的让开、新的落定」，
+   总时长 = 180ms（不是 110 + 180）。 */
+.page-enter-active {
+  position: relative;
+  z-index: 1;
+  transition:
+    opacity var(--dur-enter) var(--ease-out),
+    transform var(--dur-enter) var(--ease-out);
+}
+
+/* 退场页留在原地淡出：脱离文档流，新页因此从第一帧就占满整个高度，
+   不会出现「两页叠在流里 → 高度先涨后落 → 屏幕闪一下」。 */
+.page-leave-active {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  /* 淡出的那 110ms 里它已经不该接受点击了：否则连点两次会点到上一页的按钮 */
+  pointer-events: none;
+  transition:
+    opacity var(--dur-exit) var(--ease-in),
+    transform var(--dur-exit) var(--ease-in);
+}
+
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.page-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 减弱动效时不位移，只保留一次极短的透明度切换 —— 完全没有过渡会让
+     「点了没反应」和「点错了」长得一样 */
+  .page-enter-from,
+  .page-leave-to {
+    transform: none;
   }
 }
 </style>

@@ -13,7 +13,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { useSettings } from '../composables/useSettings'
 import { useUi } from '../composables/useUi'
-import { closeDialog } from '../utils/dialogFade'
+import { closeDialog, settleDialog } from '../utils/dialogFade'
 import AboutTab from './settings/AboutTab.vue'
 import AppearanceTab from './settings/AppearanceTab.vue'
 import DownloadsTab from './settings/DownloadsTab.vue'
@@ -45,7 +45,13 @@ function onClose() {
 watch(settingsOpen, (open) => {
   const node = dlg.value
   if (!node) return
-  if (open && !node.open) node.showModal()
+  if (open) {
+    /* 200ms 内「关掉又点开」：先掐掉上一轮淡出的收尾，
+       否则新窗口带着 .is-closing 打开（透明但仍拦截点击），
+       或者那个兜底计时器到点后把它关掉 */
+    settleDialog(node)
+    if (!node.open) node.showModal()
+  }
   // 已经关掉时 close() 是空转，不会重入 onClose；关的那一侧先淡出 140ms 再 close()
   else if (!open && node.open) closeDialog(node)
 })
@@ -89,7 +95,7 @@ onBeforeUnmount(() => {
         <header class="body-head">
           <h3 class="body-title">{{ current.label }}</h3>
           <!-- autofocus：打开时光标落在这里，读屏先念标题再让人自己往内容区走 -->
-          <button class="btn btn-sm btn-ghost" type="button" autofocus @click="dlg.close()">
+          <button class="btn btn-sm btn-ghost" type="button" autofocus @click="closeDialog(dlg)">
             关闭
           </button>
         </header>
@@ -240,5 +246,86 @@ onBeforeUnmount(() => {
   background: var(--c-bg-1);
   font-size: var(--fs-xs);
   color: var(--c-text-3);
+}
+
+/* ── 手机档 ──
+   桌面的设置窗是「200px 竖排页签 + 正文」的双栏模态，最小 960×680；
+   手机上这两个数字都超出屏幕，硬塞进去等于把正文列压成一条缝。
+   改成整屏铺满、页签横排在最上面（可横滑），正文吃掉剩下的全部高度。 */
+@media (max-width: 899px) {
+  .settings[open] {
+    display: flex;
+    flex-direction: column;
+    grid-template-columns: none;
+  }
+
+  .settings {
+    width: 100vw;
+    max-width: 100vw;
+    /* dvh：地址栏收起/展开时窗口高度会变，100vh 会让底部的说明条被顶出去 */
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .side {
+    flex: none;
+    /* 整屏铺满之后，对话框的上沿就是屏幕的上沿：刘海机上不加安全区，
+       「设置」两个字会被状态栏压住 */
+    padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) var(--space-3) 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .title {
+    margin: 0 0 var(--space-2);
+    font-size: var(--fs-md);
+  }
+
+  /* 页签从竖排换成一条可横滑的胶囊行：四个页签在 390 宽下放不满一行，
+     横滑比折成两行更稳（折行时正文会被再推下去 40px） */
+  .tabs {
+    flex-direction: row;
+    gap: var(--space-1);
+    overflow-x: auto;
+    padding-bottom: var(--space-2);
+    scrollbar-width: none;
+  }
+
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-btn {
+    flex: none;
+    min-height: 36px;
+    justify-content: center;
+    padding: var(--space-1) var(--space-3);
+    border-radius: 999px;
+    background: var(--c-bg-2);
+  }
+
+  .tab-btn.on {
+    background: var(--c-primary-soft);
+  }
+
+  .side-foot {
+    display: none;
+  }
+
+  .body-head {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .body-scroll {
+    padding: var(--space-3);
+  }
+
+  /* 底部同理：全面屏的小白条会盖住这一行说明 */
+  .body-foot {
+    padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+  }
 }
 </style>

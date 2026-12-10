@@ -1,12 +1,14 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, friendlyMessage, humanDetail, streamSSE } from '../api/client'
 import QuizRunner from '../components/QuizRunner.vue'
 import RailToggle from '../components/RailToggle.vue'
 import SidePanel from '../components/SidePanel.vue'
+import { useImmersive } from '../composables/useImmersive'
 import { useLayout } from '../composables/useLayout'
+import { useMobile } from '../composables/useMobile'
 import { useToast } from '../composables/useToast'
 import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
@@ -42,6 +44,21 @@ const { collapse, expand, isCollapsed } = useLayout()
 // 只有「本页自动收的」才自动展开回来，用户自己收起的不抢方向盘
 let autoCollapsedConfig = false
 
+/**
+ * 手机档（≤899px）：配置栏不是并排的一列，而是从上面放下来的一块面板。
+ *
+ * 默认收着 —— 手机上打开练习页，用户要的是「做题」，不是「先看一屏配置」；
+ * 顶部那一行给出「当前材料 + 出题配置」，要改再展开。
+ * 出题开始后自动收起（答题要屏占），与桌面的 `collapse('config')` 同一个意图。
+ */
+const isMobile = useMobile()
+const configOpen = ref(false)
+
+const { setImmersive } = useImmersive()
+/** 交卷之后是结果页：底部导航要回来 —— 人停在分数上却没有出口是另一种「退不出去」。
+    不是 `phase` 的第四种取值：它只影响外壳的导航，不该进状态机。 */
+const quizResult = ref(false)
+
 const phase = ref('idle')          // idle | generating | answering
 const items = ref([])
 const total = ref(0)
@@ -60,6 +77,17 @@ const requested = ref(0)
 const genError = ref('')
 const runKey = ref(0)
 let controller = null
+
+/**
+ * 「正在答题」这一屏：出题中、空态、结果页都不算。
+ *
+ * 两个地方要用同一个判据 —— 外壳收不收底部导航（沉浸）、横屏时收不收顶部那行配置。
+ * 分开写两份迟早会漂：曾经「出题中」既被当成答题（收了导航）又被当成没答题
+ * （留着配置行），屏幕上就出现一条既没有导航、又占着 40px 的怪状态。
+ */
+const answering = computed(
+  () => phase.value === 'answering' && questions.value.length > 0 && !quizResult.value,
+)
 
 /**
  * 中途离开的续跑记录（4-3）。
@@ -235,6 +263,18 @@ function isLastType(type) {
   return types.value.length === 1 && types.value.includes(type)
 }
 
+/**
+ * 开始答题之后，配置栏不该再占屏占。
+ * 桌面收成窄条（回来点一下展开）；手机档配置是盖在答题区上的一块浮层，直接关掉 ——
+ * 只收窄条在手机上没用，那里根本没有窄条，面板会一直压着题目。
+ * 三个入口（出题 / 做已有题 / 按卷练）都要走这里。
+ */
+function tuckConfig() {
+  autoCollapsedConfig = !isCollapsed('config')
+  if (autoCollapsedConfig) collapse('config')
+  configOpen.value = false
+}
+
 async function generate() {
   if (!canGenerate.value || phase.value === 'generating') return
   paperRun.value = false
@@ -248,9 +288,7 @@ async function generate() {
   requested.value = count.value
   genError.value = ''
   controller = new AbortController()
-  // 开始出题后配置就不该再占屏占了；收成窄条，回来点一下就能展开
-  autoCollapsedConfig = !isCollapsed('config')
-  if (autoCollapsedConfig) collapse('config')
+  tuckConfig()
 
   try {
     await streamSSE(
@@ -314,6 +352,7 @@ async function startPaper() {
       paperRun.value = true
       poolRun.value = false
       phase.value = 'answering'
+      tuckConfig()
     }
   } catch (err) {
     genError.value = `${friendlyMessage(err)}${humanDetail(err.detail) ? `（${humanDetail(err.detail)}）` : ''}`
@@ -346,6 +385,7 @@ async function startPool() {
       poolRun.value = true
       paperRun.value = false
       phase.value = 'answering'
+      tuckConfig()
     }
   } catch (err) {
     genError.value = `${friendlyMessage(err)}${humanDetail(err.detail) ? `（${humanDetail(err.detail)}）` : ''}`
@@ -368,6 +408,8 @@ function backToIdle() {
   genError.value = ''
   skips.value = 0
   resumeQuiet.value = false
+  // 这一轮结束了：下次进答题要重新进入沉浸（结果页那一次早已退出）
+  quizResult.value = false
   // 这一轮结束了：别再让下次进来问「是否继续」
   clearRun()
   // 「再来一组」要重新选题型/题数，本页自动收的那次顺手还回去
@@ -377,6 +419,9 @@ function backToIdle() {
 /** 交卷后自动回到 idle 之外的「再来一组」由 QuizRunner 抛 restart，这里只提示一下 */
 function onFinished(result) {
   clearRun()
+  // 结果页要能走：退出沉浸，底部导航回来（手机档）
+  quizResult.value = true
+  setImmersive(false)
   if (result?.total) {
     toast.ok(`${paperRun.value ? '本卷' : '本组'}完成：${result.correct_count}/${result.total}`)
   }
@@ -389,6 +434,13 @@ async function onRestart() {
   if (paperRun.value) await startPaper()
   else if (poolRun.value) await startPool()
 }
+
+/** 沉浸模式跟着状态机走：只有「正在答题」这一段收导航。
+    出题中、空态、结果页都不收 —— 那几屏要的是「能走」，不是「多一点高度」。 */
+watch(answering, (on) => setImmersive(on), { immediate: true })
+
+// 离开本页时一定复位：沉浸是外壳级的状态，留着会把别的页面的导航也藏了
+onBeforeUnmount(() => setImmersive(false))
 
 onMounted(async () => {
   await loadItems()
@@ -406,8 +458,27 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="practice">
+  <div class="practice" :class="{ 'is-config-open': configOpen, 'is-answering': answering }">
     <PageHeader title="练习" sub="用自己的材料出题；答错的明天回来" icon="practice" />
+
+    <!-- 手机档：配置栏默认收着，这一行回答「现在拿的是哪条」，点一下展开配置。
+         桌面这两件事由左栏自己承担，所以整行只在手机档渲染。 -->
+    <div v-if="isMobile" class="m-cfg-bar">
+      <button
+        class="m-cfg-btn"
+        type="button"
+        :aria-expanded="configOpen"
+        aria-label="出题配置"
+        @click="configOpen = !configOpen"
+      >
+        <Icon name="filter" :size="16" />
+        <span>出题配置</span>
+        <Icon :name="configOpen ? 'chevron-down' : 'chevron-right'" :size="14" />
+      </button>
+      <span class="m-cfg-current" :title="pickedTitle || ''">
+        {{ pickedTitle || '还没选材料' }}
+      </span>
+    </div>
 
     <div class="body">
       <SidePanel target="config" class="config" rail title="出题配置">
@@ -608,9 +679,10 @@ onMounted(async () => {
           <Icon :name="genError ? 'alert' : 'practice'" :size="28" class="state-icon" />
           <p class="state-title">{{ genError ? errorTitle : '还没开始' }}</p>
           <p v-if="genError" class="state-error">{{ genError }}</p>
-          <p v-else-if="isExam">左侧已选好试卷，点「按卷练」开始</p>
-          <p v-else-if="poolTotal > 0">左侧选好材料，点「出题」新出一组，或点「做已有题」重做</p>
-          <p v-else>左侧选好材料，点「出题」</p>
+          <!-- 不再写「左侧」：手机档配置栏收在「出题配置」那一颗按钮后面，没有左侧 -->
+          <p v-else-if="isExam">先选好试卷，点「按卷练」开始</p>
+          <p v-else-if="poolTotal > 0">先选好材料，点「出题」新出一组，或点「做已有题」重做</p>
+          <p v-else>先选好材料，点「出题」</p>
         </div>
       </section>
     </div>
@@ -915,6 +987,148 @@ body.is-resizing .body {
   margin: var(--space-3) 0 0;
   font-size: var(--fs-xs);
   color: var(--c-text-3);
+}
+
+/* ── 手机档 ──
+   两列（配置 300 + 答题区）在 390 宽下会把答题区压到 60px，任何一道题都读不了。
+   改成：配置是上面一块可收展的面板，答题区吃掉剩下的全部高度。 */
+@media (max-width: 899px) {
+  /* 手机档不要页头：底部导航已经写着「练习」，这一行标题 + 副标题要占掉 90px，
+     而屏幕上读题最缺的就是高度。页名没了不丢信息，下面那行「出题配置 · 当前材料」
+     已经把「这是哪一页、现在拿的什么」说全了。 */
+  .practice > :deep(.u-page-header) {
+    display: none;
+  }
+
+  .practice {
+    padding: var(--space-2) var(--space-3) 0;
+  }
+
+  .m-cfg-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: 0;
+    min-width: 0;
+  }
+
+  .m-cfg-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--c-border);
+    border-radius: 999px;
+    background: var(--c-bg-1);
+    color: var(--c-text-1);
+    font-family: var(--font-ui);
+    font-size: calc(var(--fs-sm) + 1px);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .m-cfg-btn:active {
+    background: var(--c-bg-2);
+  }
+
+  .m-cfg-current {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-xs);
+    color: var(--c-text-3);
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  /* 配置：默认不占位。展开时最多占 64vh —— 390×844 上这一屏内容正好 528px，
+     56vh 会把「做已有题」裁成半截按钮；再高就把下面的舞台挤没了。 */
+  .practice .config {
+    display: none;
+  }
+
+  .practice.is-config-open .config {
+    display: flex;
+    flex: 0 0 auto;
+    max-height: 64vh;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-md);
+  }
+
+  /* 面板里那颗「收起成窄条」的按钮在手机上没有对应的窄条，藏掉 */
+  .practice .config :deep(.rail-toggle) {
+    display: none;
+  }
+
+  .config-body {
+    padding: var(--space-3);
+  }
+
+  /* 面板高度定死在 64vh，内容一多，flex 列里的每一块都会被压 ——
+     「当前材料」那一行曾被压成 0 高（文字被 overflow 裁掉，只剩一条空白）。
+     让每一块保持自身高度，装不下的部分由 .config-body 自己滚。 */
+  .practice.is-config-open .config-body > *,
+  .practice.is-config-open .cfg-block > * {
+    flex: 0 0 auto;
+  }
+
+  /* 「当前材料：X」在手机上是重复的：顶上那一行已经写着材料名，
+     面板里再写一次只是把「做已有题」往下推 26px。 */
+  .cfg-current {
+    display: none;
+  }
+
+  /* 材料列表自己滚，别让整个面板滚：列表若跟着收缩会被挤成一条「半截行」，
+     看不见内容也点不到。168px ≈ 三行，够看出有哪些材料；再多就自己滚。 */
+  .item-list {
+    max-height: 168px;
+  }
+
+  .stage {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .gen {
+    padding: var(--space-3);
+  }
+
+  .state {
+    padding: var(--space-6) var(--space-3);
+  }
+}
+
+/* ── 手机横屏（844×390 这一类）──
+   高度只有 390，竖向每省一行都是净赚：页头在手机档已删，这里再把「出题配置」那一行
+   让出去（答题中途换材料要重新出题，本来就不该发生），答题区因此多出 40px。 */
+@media (max-width: 899px) and (orientation: landscape) {
+  .practice {
+    padding: var(--space-1) var(--space-3) 0;
+  }
+
+  .practice.is-answering .m-cfg-bar {
+    display: none;
+  }
+
+  .body {
+    margin-top: 0;
+    gap: var(--space-1);
+  }
+
+  /* 配置面板展开时不能按 64vh 算：横屏的 vh 是 390，64% 只剩 250px，
+     舞台被压到看不清题面。这里用 52%，剩下的仍然够答一题。 */
+  .practice.is-config-open .config {
+    max-height: 52%;
+  }
 }
 
 @keyframes fade-in {

@@ -252,4 +252,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .sd-note.error {
   color: var(--c-danger-ink);
 }
+
+/* ── 手机档 ──
+   桌面是贴在右边缘的 420px 抽屉（页面会让出宽度）；手机上 92vw 只剩一条缝，
+   列表每条标题都会被截成两三个字。改成整屏宽，并且底部停在底部导航上沿 ——
+   抽屉是「看历史」，不是「进另一个页面」，导航不该被它盖住。 */
+@media (max-width: 899px) {
+  .sd {
+    bottom: var(--tabbar-h);
+    width: 100vw;
+    border-left: 0;
+  }
+
+  .sd-head {
+    padding: var(--space-3);
+  }
+
+  .sd-item {
+    margin-bottom: var(--space-1);
+  }
+
+  .sd-main {
+    padding: var(--space-3);
+  }
+
+  /* 删除是这一行唯一的按钮，30px 宽在触屏上会点空（也容易误触到行本身） */
+  .sd-del {
+    width: 44px;
+    font-size: var(--fs-md);
+  }
+}
 </style>

@@ -650,4 +650,124 @@ onMounted(loadDue)
   font-weight: 500;
   color: var(--c-text-3);
 }
+
+/* ── 手机档 ──
+   桌面这一行是五列网格（标签 44 / 题干 / 出处 150 / 间隔 175 / 时间 84）。
+   390 宽下五列加起来 460px，每列都被压到只剩几个字，题干全变成「…」。
+   改成卡片：第一行标签与时间分居两端，题干独占一行（允许两行），
+   出处与间隔各占一行。行与行之间用细线分开，不再靠 hover 高亮 —— 触屏没有 hover。 */
+@media (max-width: 899px) {
+  .review {
+    padding: var(--space-3);
+  }
+
+  .stats {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .stat b {
+    font-size: var(--fs-md);
+  }
+
+  .review :deep(.review-tabs) {
+    margin-top: var(--space-2);
+  }
+
+  .panel-bar {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  /* 三个按钮在 390 宽下排不进一行：整组换行到第二行，靠左对齐 */
+  .panel-actions {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+
+  .rows {
+    padding: 0;
+  }
+
+  .row,
+  .row-pending {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px var(--space-2);
+    padding: var(--space-3);
+    border-radius: 0;
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .row:last-child {
+    border-bottom: 0;
+  }
+
+  /* 触屏没有 hover，去掉它反而少一次「点了没反应」的困惑 */
+  .row:hover {
+    background: none;
+  }
+
+  .row-tag {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .row-time {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+
+  /* 题干是这一行的主体：手机上允许折到两行，截断点交给 line-clamp */
+  .row-main {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+    font-size: var(--fs-md);
+    line-height: 1.5;
+  }
+
+  .row-sub {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .row-meta {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+
+  .row-actions {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    justify-self: start;
+    margin-top: var(--space-1);
+  }
+
+  /* 「你的答案 / 正确答案」：桌面为了与题干列对齐缩进 52px，手机上题干已经顶格 */
+  .row-answer {
+    grid-column: 1 / -1;
+    grid-row: 6;
+    padding-left: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .row-error {
+    grid-column: 1 / -1;
+    grid-row: 7;
+  }
+
+  /* 骨架行只有灰条，没有要分栏的内容：只留「标签 + 题干」两根，
+     多出来的三根在手机档会各自占一行，看起来像加载出了五行空行 */
+  .sk-row > :nth-child(n + 3) {
+    display: none;
+  }
+}
 </style>

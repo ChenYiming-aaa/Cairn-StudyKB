@@ -297,11 +297,13 @@
    定义只保留 app.css 那一份。 */
 
 /* ══ 进度条与转圈：颜色对齐主色 ══ */
+/* 这里只管颜色与圆角。**过渡不写在这里**：`app.css` 已经给 `.meter::-webkit-progress-value`
+   写了 `transition: inline-size`，两份定义今天等价（横向书写模式下 width 与 inline-size
+   是同一个属性），但改一处不会生效、下次谁改了另一处就成了静默回归 —— 2026-12-09 审计删掉这条。 */
 .meter::-webkit-progress-value,
 .progress-bar::-webkit-progress-value {
   background: var(--c-primary);
   border-radius: 999px;
-  transition: width var(--dur-progress) var(--ease-out);
 }
 
 /* ══ 三栏之间的边界：用线而不是阴影，避免中缝出现两道阴影 ══ */

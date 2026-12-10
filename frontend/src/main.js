@@ -11,6 +11,8 @@ import './styles/app.css'
 import './styles/content.css'
 import './styles/ui.css'
 import './styles/app-shell-v05.css'
+// 手机档（≤899px）单独一层，必须最后引入：它要盖住上面几层的桌面排版
+import './styles/mobile.css'
 
 async function bootstrap() {
   // 静态演示（github.io）：挂载前把网络层换成抓好的 fixture。

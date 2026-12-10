@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import { api, friendlyMessage, humanDetail, streamSSE } from '../api/client'
 import { useLayout } from '../composables/useLayout'
+import { useMobile } from '../composables/useMobile'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
 import AnimatedTabs from '../ui/AnimatedTabs.vue'
@@ -20,6 +21,20 @@ const toast = useToast()
 const { openItemAt, openSettings, openPaste, componentsTick } = useUi()
 // T7.3：历史抽屉的开关搬到 useLayout（和左栏/列表同一套记忆），Ctrl+H 在 App.vue 触发
 const { isPanelCollapsed, setPanel } = useLayout()
+
+/**
+ * 输入框的占位提示。
+ *
+ * 桌面写「（Shift + Enter 换行）」是在教键盘操作；手机上没有 Shift 键，
+ * 那半句只会占掉一行提示的空间。手机上回车键本来就叫「换行」，
+ * 所以那里只留「问什么」这件事。
+ */
+const isMobile = useMobile()
+const inputPlaceholder = computed(() =>
+  isMobile.value
+    ? '问点什么，或输入关键词搜原文'
+    : '问点什么，或输入关键词搜原文（Shift + Enter 换行）'
+)
 
 // 页签走 ui/AnimatedTabs：指示器弹簧滑动，和详情页的「摘要 / 笔记 / 原文」同一套手感。
 // 图标不用另加 aria-label（Icon 默认 aria-hidden），可访问名称仍只有文字。
@@ -430,7 +445,7 @@ watch(question, () => {
           v-model="question"
           class="input ask-input"
           rows="2"
-          placeholder="问点什么，或输入关键词搜原文（Shift + Enter 换行）"
+          :placeholder="inputPlaceholder"
           @keydown.enter="onEnter"
         />
         <div class="ask-actions">
@@ -627,7 +642,10 @@ watch(question, () => {
   min-height: 0;
   overflow-y: auto;
   background: var(--c-bg-0);
-  transition: padding-right var(--dur-slow) var(--ease-out);
+  /* 与抽屉本身同一条 140ms：抽屉是纯淡入淡出（SideDrawer 的 --dur-overlay），
+     让位却跑 350ms 的话，抽屉已经停住、正文还在滑 210ms，两个动作被看成两件事。
+     （--dur-slow 在令牌表里是「仅专注计时一处」，这里本来就不该用。） */
+  transition: padding-right var(--dur-overlay) var(--ease-out);
 }
 
 /* 历史抽屉是浮层，但它正好盖住右上角那个「历史」按钮 —— 点开就看不见自己
@@ -908,5 +926,63 @@ watch(question, () => {
   display: flex;
   gap: var(--space-2);
   margin-top: var(--space-3);
+}
+
+/* ── 手机档 ──
+   这一页是「输入 → 读答案」，所以输入框与答案的左右留白收到 12px 把宽度让给文字；
+   答案卡的内边距也收一档（桌面 20/24 在 390 宽下只剩 320 的可读宽度）。 */
+@media (max-width: 899px) {
+  .ask-inner {
+    padding: var(--space-3) var(--space-3) var(--space-6);
+  }
+
+  /* 抽屉在手机上是整幅，页面不再让位（桌面那条 min-width:1100 的规则本就不生效，
+     这里只是把「万一」写死） */
+  .ask-page.with-drawer {
+    padding-right: 0;
+  }
+
+  .ask-tabs-row {
+    margin-top: var(--space-2);
+    margin-bottom: var(--space-3);
+  }
+
+  /* 输入框自己撑开一块可写的面积，手机上再高一点：软键盘会占掉下半屏，
+     框太矮的话打完字就看不见自己写的第一行了 */
+  .ask-input {
+    padding: var(--space-3) var(--space-3) var(--space-10);
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  .ask-actions {
+    right: var(--space-2);
+    bottom: var(--space-2);
+  }
+
+  .answer {
+    padding: var(--space-4);
+    font-size: 15px;
+    line-height: 1.85;
+  }
+
+  .source,
+  .hit {
+    padding: var(--space-3);
+    gap: var(--space-2);
+  }
+
+  /* 来源行的编号与标签在窄屏上会各占一列把标题挤成两行，收成一列竖排 */
+  .source {
+    gap: var(--space-2);
+  }
+
+  .section-title {
+    margin-top: var(--space-6);
+  }
+
+  .hit-head {
+    flex-wrap: wrap;
+  }
 }
 </style>

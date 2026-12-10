@@ -2,10 +2,29 @@
 <html lang="zh-CN" data-theme="paper" data-mode="light" data-fs="md">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6f5f1" />
+    <!--
+      viewport-fit=cover：iPhone 全面屏上让页面铺到圆角与刘海下面，再靠
+        env(safe-area-inset-*) 把内容收回来（styles/mobile.css）。
+        不写它，浏览器会自动留一圈白边，底部导航永远离屏幕边缘 8px，看着像没做完。
+      interactive-widget=resizes-content：Android Chrome 弹出软键盘时**缩内容区**，
+        而不是把整页顶上去 —— 后者会让固定在底部的导航浮到屏幕中间。
+    -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <!-- 地址栏/状态栏配色跟着系统明暗走；与 tokens.css 的 bg-0 同值 -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f5f1" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a2320" />
     <!-- 首帧画布与 UA 控件先用系统明暗（data-mode 由 theme-boot.js 立刻改写并接管） -->
     <meta name="color-scheme" content="light dark" />
+    <!-- 加到主屏后按独立应用打开（Safari 的“添加到主屏幕”） -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cairn" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <!-- 正文里出现的数字串不要被识别成电话号码（模型/端口/年份都有） -->
+    <meta name="format-detection" content="telephone=no" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <!-- 必须早于 CSS 与主包：把上次选的主题写进 <html>，否则刷新会先白一帧 -->

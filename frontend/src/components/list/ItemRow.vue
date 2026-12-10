@@ -181,4 +181,27 @@ const showStatus = computed(() => props.item.status !== 'ready')
 .row-line.is-picked .row {
   background: var(--c-bg-2);
 }
+
+/* ── 手机档 ──
+   整行已经是很大的目标（点它进详情），勾选框只负责批量选择，不需要 44px；
+   但 15px 在手指下确实点不准，抬到 20px 并把左边距收一档（手机没有栏边框要对齐）。
+   勾选框本身再补 8px 内边距：可点区域从 20px 变成 36px，视觉尺寸不变 ——
+   直接改 input 的宽高会让它比标题还显眼，那是批量选择，不是这一行的主操作。 */
+@media (max-width: 899px) {
+  .row-pick {
+    margin: var(--space-2) 0 0 0;
+    padding: var(--space-2);
+  }
+
+  .row-pick :deep(.u-checkbox-input) {
+    width: 20px;
+    height: 20px;
+    /* 触屏没有悬停，常驻 0.45 的透明度会让勾选框看起来是禁用的 */
+    opacity: 0.7;
+  }
+
+  .row {
+    padding: var(--space-3) var(--space-2);
+  }
+}
 </style>

@@ -11,6 +11,7 @@
  */
 import { computed, ref } from 'vue'
 
+import { deviceFontSize } from '../utils/fontDefault'
 import { useSettings } from './useSettings'
 
 export const THEMES = [
@@ -61,9 +62,25 @@ const media = typeof window !== 'undefined' && window.matchMedia
   ? window.matchMedia('(prefers-color-scheme: dark)')
   : null
 
+/**
+ * 本机有没有「用户自己选过字号」。
+ *
+ * 这个问题的答案决定 `adopt()` 要不要用后端那份覆盖当前值：没有本地选择，
+ * 就意味着现在这一档是**按设备给的默认**（平板「大」、手机「标准」），
+ * 它本来就该随设备走 —— 后端存的是另一台设备上的选择，拿它盖过来等于
+ * 「在平板上打开，字忽然变小了」。有本地选择则以后端为准（换机器/重装还能对齐）。
+ */
+function hasFontChoice() {
+  try {
+    return FS_IDS.includes(localStorage.getItem(KEYS.font))
+  } catch {
+    return false
+  }
+}
+
 const theme = ref(read(KEYS.theme, THEME_IDS, 'paper'))
 const mode = ref(read(KEYS.mode, MODE_IDS, 'system'))
-const fontSize = ref(read(KEYS.font, FS_IDS, 'md'))
+const fontSize = ref(read(KEYS.font, FS_IDS, deviceFontSize()))
 const systemDark = ref(Boolean(media?.matches))
 
 const resolvedMode = computed(() =>
@@ -106,7 +123,12 @@ function adopt(appearance) {
   if (!appearance) return
   const nextTheme = THEME_IDS.includes(appearance.theme) ? appearance.theme : theme.value
   const nextMode = MODE_IDS.includes(appearance.mode) ? appearance.mode : mode.value
-  const nextFont = FS_IDS.includes(appearance.font_size) ? appearance.font_size : fontSize.value
+  /* 字号只在「本机自己选过」时跟后端对齐：没选过说明当前是按设备给的默认，
+     那是每台设备各自的事（见 hasFontChoice）。配色与明暗没有这个问题 —— 
+     深色模式在哪台机器上都该是深色。 */
+  const nextFont = hasFontChoice() && FS_IDS.includes(appearance.font_size)
+    ? appearance.font_size
+    : fontSize.value
   if (nextTheme === theme.value && nextMode === mode.value && nextFont === fontSize.value) return
   theme.value = nextTheme
   mode.value = nextMode

@@ -1239,4 +1239,118 @@ async function commit() {
 .sheet-foot .btn:last-child {
   margin-left: auto;
 }
+
+/* ── 手机档 ──
+   桌面是「整屏不滚、左页图右题目各自滚」的双栏工作台：两份材料要并排对着看。
+   手机上并排只剩 180px 一栏，页图缩到看不清题号。改成整页竖着滚：
+   页图在上（最高 46vh，超出在框内滚），题目卡在下，导入按钮吸在底部。
+   这样「看一眼页图、改一道题」的节奏仍然是连贯的，只是从横向换成了纵向。 */
+@media (max-width: 899px) {
+  .exam-review {
+    /* 桌面写死 calc(100vh - 顶栏)：底部导航现在也在流里，再减一次就短了一截 */
+    height: auto;
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-3) var(--space-4);
+  }
+
+  .notice {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .spread {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  /* 页图：不再吃掉一半屏高。46vh 让它在 390×844 上约 380px，
+     足够看清题号与选项，又给下面的题目留出翻动空间 */
+  .shot {
+    flex: none;
+    max-height: 46vh;
+  }
+
+  .cards {
+    overflow: visible;
+    padding-right: 0;
+    gap: var(--space-2);
+  }
+
+  /* 整页在滚，卡片栏不再是自己的滚动容器，sticky 也就没有意义了 */
+  .cards-bar {
+    position: static;
+  }
+
+  .card-head {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  /* 题号与题型各占一半：64/88 的定宽在 390 宽下会把后面的按钮挤到下一行 */
+  .num,
+  .type {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  /* 导入是这一页唯一的主操作，吸在底部导航之上，滚到哪儿都点得到 */
+  .foot {
+    position: sticky;
+    bottom: 0;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
+    background: var(--c-bg-0);
+  }
+
+  .foot .btn {
+    flex: 1 1 100%;
+    margin-left: 0;
+    justify-content: center;
+  }
+
+  .state-actions {
+    flex-wrap: wrap;
+  }
+
+  /* 校对浮层：桌面从顶栏铺到底，手机上要给底部导航让出位置，
+     否则最后一个「应用选中」会被导航压住 */
+  .sheet {
+    bottom: var(--tabbar-h);
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .sheet-head {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .sheet-actions {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+
+  .diff {
+    gap: var(--space-2);
+    padding: var(--space-2);
+  }
+
+  .sheet-foot {
+    flex-wrap: wrap;
+  }
+
+  .sheet-foot .btn:last-child {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}
 </style>

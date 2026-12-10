@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { api, friendlyMessage } from '../api/client'
 import RailToggle from '../components/RailToggle.vue'
 import SidePanel from '../components/SidePanel.vue'
+import { useMobile } from '../composables/useMobile'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
 import Badge from '../ui/Badge.vue'
@@ -27,6 +28,14 @@ const PAGE_SIZE = 100
 const toast = useToast()
 const router = useRouter()
 const { openPaste } = useUi()
+
+/**
+ * 手机档（≤899px）：选择器不再是并排的一列，而是从上面放下来的一块面板。
+ * 默认收着 —— 这一页的主角是预览，勾选是「换一批内容」时才做的事。
+ * 生成成功后自动收起，把整屏让给刚生成的那一页。
+ */
+const isMobile = useMobile()
+const pickerOpen = ref(false)
 
 const items = ref([])
 const total = ref(0)
@@ -94,6 +103,8 @@ async function generate() {
     previewKey.value += 1
     if (!title.value.trim()) title.value = result.title
     toast.ok(`已生成「${result.title}」，${fileSize(result.size_bytes)}`)
+    // 手机档：生成完把选择器收起来，整屏让给预览（桌面两栏并排，不需要）
+    pickerOpen.value = false
     loadHistory()
   } catch (err) {
     toast.error(friendlyMessage(err))
@@ -166,7 +177,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="html-page" :class="{ 'with-drawer': historyOpen }">
+  <div class="html-page" :class="{ 'with-drawer': historyOpen, 'is-picker-open': pickerOpen }">
     <PageHeader
       title="学习页"
       sub="挑几条内容，生成一份能离线打开的单文件页面"
@@ -186,6 +197,25 @@ onMounted(() => {
     </PageHeader>
 
     <div class="html-body">
+      <!-- 手机档：选择器默认收着，这一行说明「已选几条」并给出展开入口 -->
+      <div v-if="isMobile" class="m-pick-bar">
+        <button
+          class="m-pick-btn"
+          type="button"
+          :aria-expanded="pickerOpen"
+          aria-label="内容选择"
+          @click="pickerOpen = !pickerOpen"
+        >
+          <Icon name="filter" :size="16" />
+          <span>选内容</span>
+          <span v-if="pickedCount" class="m-pick-count">{{ pickedCount }}</span>
+          <Icon :name="pickerOpen ? 'chevron-down' : 'chevron-right'" :size="14" />
+        </button>
+        <span class="m-pick-hint">
+          {{ pickedCount ? `已选 ${pickedCount} 条` : '还没选内容' }}
+        </span>
+      </div>
+
       <SidePanel target="picker" class="picker" rail title="内容选择">
         <div class="picker-body">
           <div class="picker-head">
@@ -340,10 +370,10 @@ onMounted(() => {
   flex-direction: column;
   padding: var(--space-4) var(--space-6) var(--space-4);
   background: var(--c-bg-0);
-  /* 与问答页同一节奏：抽屉出场时内容列滑开 350ms，而不是瞬间跳到让位后的宽度。
-     两页抽屉是同一个组件、同一段淡入，差别只剩这一条 —— 少了它，学习页的历史
-     看起来像「闪出来」，问答页才是「切出来」（2026-12-06 统一） */
-  transition: padding-right var(--dur-slow) var(--ease-out);
+  /* 与问答页同一节奏：抽屉出场时内容列同时滑开 140ms（与抽屉的淡入同一时长），
+     而不是瞬间跳到让位后的宽度。两页抽屉是同一个组件、同一段淡入，差别只剩这一条 ——
+     少了它，学习页的历史看起来像「闪出来」，问答页才是「切出来」（2026-12-06 统一）。 */
+  transition: padding-right var(--dur-overlay) var(--ease-out);
 }
 
 .html-body {
@@ -605,6 +635,121 @@ body.is-resizing .html-body {
   border-radius: var(--radius-md);
   /* 垂直居中：原来贴顶，虚线框下面空出一大片（框是被 flex 撑满的） */
   justify-content: center;
+}
+
+/* ── 手机档 ──
+   选择器 280 + 预览 在 390 宽下会把预览压成一条缝，而这一页的主角恰恰是预览。
+   改成上下：选择器是一块可收展的面板（默认收着），预览吃掉剩下的高度。 */
+@media (max-width: 899px) {
+  .html-page {
+    padding: var(--space-2) var(--space-3) var(--space-2);
+  }
+
+  .html-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .m-pick-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .m-pick-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--c-border);
+    border-radius: 999px;
+    background: var(--c-bg-1);
+    color: var(--c-text-1);
+    font-family: var(--font-ui);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .m-pick-btn:active {
+    background: var(--c-bg-2);
+  }
+
+  .m-pick-count {
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--c-primary);
+    color: var(--c-on-primary);
+    font-size: 11px;
+    line-height: 16px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .m-pick-hint {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-xs);
+    color: var(--c-text-3);
+  }
+
+  .html-page .picker {
+    display: none;
+  }
+
+  .html-page.is-picker-open .picker {
+    display: flex;
+    flex: 0 0 auto;
+    max-height: 48vh;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-md);
+  }
+
+  /* 收起成窄条的按钮在手机上没有对应的窄条 */
+  .html-page .picker :deep(.rail-toggle) {
+    display: none;
+  }
+
+  /* 标题 + 两个按钮在 390 宽下排不进一行：标题单独一行，按钮在下一行靠右 */
+  .stage-bar {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .stage-title {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .stage-actions {
+    margin-left: auto;
+  }
+
+  /* 手机上 .html-body 从栅格变成竖排 flex：`.stage` 不再被网格撑满，
+     预览框只占内容高度，下面留出一大片空背景（看起来像页面没渲染完）。
+     这里让它吃掉剩下的高度，预览就在框里滚 —— 高度是算出来的，不是写死的。 */
+  .stage {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .stage-frame-clip {
+    padding: var(--space-2);
+  }
+
+  /* 预览是一张 A4 比例的纸，手机上按屏宽缩放就好，别给它固定高度 */
+  .stage-frame-wrap {
+    margin-top: var(--space-2);
+  }
 }
 
 /* 抽屉是浮层，会盖住页面右侧 —— 那里有「历史」按钮本身和「下载 HTML」，

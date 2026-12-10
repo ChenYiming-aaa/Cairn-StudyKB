@@ -6,8 +6,10 @@ import CategoryTree from '../components/CategoryTree.vue'
 import ItemDetail from '../components/ItemDetail.vue'
 import ItemList from '../components/ItemList.vue'
 import TodayBar from '../components/TodayBar.vue'
+import Icon from '../ui/Icon.vue'
 import { api, friendlyMessage } from '../api/client'
 import { useLayout } from '../composables/useLayout'
+import { useMobile } from '../composables/useMobile'
 import { useToast } from '../composables/useToast'
 import { useToday } from '../composables/useToday'
 import { useUi } from '../composables/useUi'
@@ -22,6 +24,8 @@ const { refreshTick, editorDirty, focusItemId, openPaste } = useUi()
 const { loadToday } = useToday()
 // T7.2：列表收起后顶栏按钮负责叫回来；窗口 < 1000 时选完条目自动收（浮层会让出屏占）
 const { collapse } = useLayout()
+// 手机档：三栏改单栏，详情盖在列表上，筛选变成抽屉
+const isMobile = useMobile()
 
 const PAGE_SIZE = 50
 
@@ -44,6 +48,37 @@ const detailLoading = ref(false)
 // 同一条内容的后台刷新：内容留着，只在顶部走一条细线（H3）
 const detailRefreshing = ref(false)
 const detailError = ref('')
+
+/**
+ * 手机档的两个「现在看哪一屏」开关。
+ *
+ * `inDetail` 由 `selectedId` 推出来而不是单独一个布尔：桌面与手机共用同一份选中态，
+ * 尺寸变化时不需要「把详情收起来」之类的同步动作 —— 宽了自动并排，窄了自动切屏。
+ * `filterOpen` 只是那个抽屉，没有选中语义，所以单独立一个。
+ */
+const filterOpen = ref(false)
+const inDetail = computed(() => isMobile.value && Boolean(selectedId.value))
+
+function openFilters() {
+  filterOpen.value = true
+}
+
+function closeFilters() {
+  filterOpen.value = false
+}
+
+/** 详情返回：只清选中，不重新拉列表 —— 列表数据一直在，退回去就是刚才那一屏 */
+function closeDetail() {
+  selectedId.value = null
+  detail.value = null
+  detailError.value = ''
+}
+
+// 宽回去（>899）时抽屉要收：它那时不是浮层，而是栅格的第一列 ——
+// 留着 open 状态不会「打开」任何东西，但遮罩那个按钮会变成一个栅格项把版面顶歪
+watch(isMobile, (mobile) => {
+  if (!mobile) filterOpen.value = false
+})
 
 // T7.2 空状态用：最近采集的 3 条。只在「没加筛选」的那次请求里更新，
 // 这样筛到空的时候还能给出「点一条直接跳回去」的出口。
@@ -230,17 +265,21 @@ function onFilterSelect(payload) {
   filter.category = payload.category
   filter.tag = payload.tag
   queueLoadList()
+  // 手机档：抽屉选完就收，否则用户点完分类还得自己把抽屉拉回去看列表
+  if (isMobile.value) closeFilters()
 }
 
 function onStatus(next) {
   filter.status = next || ''
   queueLoadList()
+  if (isMobile.value) closeFilters()
 }
 
 function onWorkspace(key) {
   // WorkspaceBar 的「全部」只清工作区这一维；要清全部用状态区的「全部内容」
   filter.workspace_id = key
   queueLoadList()
+  if (isMobile.value) closeFilters()
 }
 
 function onSearch(keyword) {
@@ -422,11 +461,58 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="knowledge-page">
+  <div
+    class="knowledge-page"
+    :class="{ 'is-detail': inDetail, 'is-filter-open': filterOpen }"
+  >
     <!-- T7.4：「仪表盘」不再占一个导航位，改成这里的一行卡片，点进完整仪表盘 -->
     <TodayBar />
 
+    <!-- 手机档工具条：筛选（抽屉）与采集。
+         桌面这两件事分别在左栏与顶栏，手机档左栏收进了抽屉、顶栏只剩图标，
+         所以在这一行给出带字的入口 —— 一屏之内，字比图标更容易被认出来。 -->
+    <div v-if="isMobile" class="m-kb-bar">
+      <button
+        class="m-kb-btn"
+        type="button"
+        aria-label="筛选分类、标签与状态"
+        @click="openFilters"
+      >
+        <Icon name="filter" :size="16" />
+        <span>筛选</span>
+        <span v-if="isFiltered" class="m-kb-dot" aria-hidden="true" />
+      </button>
+      <span class="m-kb-count">{{ total }} 条{{ isFiltered ? '（已筛选）' : '' }}</span>
+      <button
+        class="m-kb-btn m-kb-btn-primary"
+        type="button"
+        aria-label="采集内容"
+        @click="openPaste()"
+      >
+        <Icon name="plus" :size="16" />
+        <span>采集</span>
+      </button>
+    </div>
+
     <div class="workspace">
+      <!-- 抽屉的遮罩：点它关掉。放在 .workspace 里而不是页面根上，
+           这样它只盖住列表/详情，不会把今日条和工具条也压暗。
+           包 `<Transition>` 是为了关的时候也淡出 180ms：早先是 `v-if` + 入场 keyframes，
+           节点在关闭同一帧被摘掉，抽屉还要滑 180ms —— 最后那段是「没有遮罩的抽屉」在滑。 -->
+      <Transition name="m-scrim">
+        <button
+          v-if="isMobile && filterOpen"
+          class="m-scrim"
+          type="button"
+          aria-label="关闭筛选"
+          @click="closeFilters"
+        />
+      </Transition>
+
+      <!-- 手机档收起时分类树只是被 translateX 推到屏幕外，仍在文档里 ——
+           读屏能一路读到屏幕外的分类树，Tab 键也会跳进去 22 次。
+           `inert` + `aria-hidden` 把它从两棵树里同时摘掉（与底栏 `:inert="tucked"` 同一做法）。
+           桌面档这颗分类树是常驻可见的，不能加。 -->
       <CategoryTree
         :categories="categories"
         :workspaces="workspaces"
@@ -437,6 +523,8 @@ onBeforeUnmount(() => {
         :active="{ category: filter.category, tag: filter.tag }"
         :status="filter.status"
         :loading="treeLoading"
+        :inert="isMobile && !filterOpen ? true : undefined"
+        :aria-hidden="isMobile && !filterOpen ? 'true' : undefined"
         @select="onFilterSelect"
         @status="onStatus"
         @workspace="onWorkspace"
@@ -468,18 +556,29 @@ onBeforeUnmount(() => {
         @open-search="router.push('/ask')"
       />
 
-      <ItemDetail
-        :item="detail"
-        :loading="detailLoading"
-        :refreshing="detailRefreshing"
-        :error="detailError"
-        :has-items="hasAnyItem"
-        :workspaces="workspaces"
-        @refresh="onDetailRefresh"
-        @move="onMoveOne"
-        @deleted="onDeleted"
-        @create="openPaste"
-      />
+      <!-- 详情包一层：手机档在它上面加一条「返回列表」，桌面档这层是透明的，
+           栅格列仍然是第三列，宽度行为不变 -->
+      <div class="detail-col">
+        <div v-if="isMobile" class="m-detail-bar">
+          <button class="m-back" type="button" aria-label="返回内容列表" @click="closeDetail">
+            <Icon name="arrow-left" :size="18" />
+            <span>列表</span>
+          </button>
+        </div>
+
+        <ItemDetail
+          :item="detail"
+          :loading="detailLoading"
+          :refreshing="detailRefreshing"
+          :error="detailError"
+          :has-items="hasAnyItem"
+          :workspaces="workspaces"
+          @refresh="onDetailRefresh"
+          @move="onMoveOne"
+          @deleted="onDeleted"
+          @create="openPaste"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -491,5 +590,116 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* 桌面档：详情栏只是一层直通的壳，不能改变栅格列的行为 */
+.detail-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 手机档专用件在桌面不占位 */
+.m-kb-bar,
+.m-detail-bar {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  /* ── 工具条 ── */
+  .m-kb-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--c-border);
+    background: var(--c-bg-0);
+  }
+
+  .m-kb-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--c-border);
+    border-radius: 999px;
+    background: var(--c-bg-1);
+    color: var(--c-text-1);
+    font-family: var(--font-ui);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .m-kb-btn:active {
+    background: var(--c-bg-2);
+  }
+
+  .m-kb-btn-primary {
+    margin-left: auto;
+    border-color: var(--c-primary);
+    background: var(--c-primary);
+    color: var(--c-on-primary);
+  }
+
+  .m-kb-btn-primary:active {
+    background: var(--c-primary-hover);
+  }
+
+  /* 有筛选在生效时按钮上点一个主色圆点：手机上抽屉是关着的，
+     用户看不到左栏的选中态，得有个「现在不是全库」的痕迹 */
+  .m-kb-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--c-primary);
+  }
+
+  .m-kb-count {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-xs);
+    color: var(--c-text-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── 详情顶部返回条 ── */
+  .m-detail-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 40px;
+    padding: 0 var(--space-2);
+    border-bottom: 1px solid var(--c-border);
+    background: var(--c-bg-0);
+  }
+
+  .m-back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 32px;
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--c-text-2);
+    font-family: var(--font-ui);
+    font-size: var(--fs-sm);
+  }
+
+  .m-back:active {
+    background: var(--c-bg-2);
+  }
 }
 </style>

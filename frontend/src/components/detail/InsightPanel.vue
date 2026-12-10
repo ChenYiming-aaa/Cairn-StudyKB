@@ -55,7 +55,7 @@ const bodyMotion = autoAnimateOptions()
 
       <!-- 折叠后仍保留的进度线索：一条细条，不占高度 -->
       <span class="insight-meter" role="img" :aria-label="`已完成 ${percent}%`">
-        <span class="insight-meter-fill" :style="{ width: `${percent}%` }" />
+        <span class="insight-meter-fill" :style="{ transform: `scaleX(${percent / 100})` }" />
       </span>
     </header>
 
@@ -148,7 +148,11 @@ const bodyMotion = autoAnimateOptions()
   height: 100%;
   border-radius: 999px;
   background: var(--c-primary);
-  transition: width var(--dur-progress) var(--ease-out);
+  /* 整宽 + scaleX：与另外五处进度条同一做法。`width` 过渡每帧触发布局，
+     而这条进度在折叠状态下也一直挂在详情页顶部。 */
+  width: 100%;
+  transform-origin: left center;
+  transition: transform var(--dur-progress) var(--ease-out);
 }
 
 .insight-body {

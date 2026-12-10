@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue'
 
-import { closeDialog } from '../utils/dialogFade'
+import { closeDialog, settleDialog } from '../utils/dialogFade'
 
 import FileForm from './ingest/FileForm.vue'
 import LinkForm from './ingest/LinkForm.vue'
@@ -56,6 +56,9 @@ watch(() => props.open, (open) => {
     mode.value = 'paste'
     dragging.value = false
     uploading.value = 0
+    /* 200ms 内「关掉又点开」：先把上一轮淡出的收尾掐掉，
+       否则新面板会带着半透明打开，或被那个兜底计时器直接关掉 */
+    settleDialog(node)
     if (!node.open) node.showModal()
     return
   }
@@ -97,7 +100,7 @@ onBeforeUnmount(() => {
           </button>
         </nav>
         <div class="grow" />
-        <button class="btn btn-ghost btn-sm" type="button" aria-label="关闭采集面板" @click="dlg.close()">
+        <button class="btn btn-ghost btn-sm" type="button" aria-label="关闭采集面板" @click="closeDialog(dlg)">
           关闭
         </button>
       </header>
@@ -272,5 +275,55 @@ onBeforeUnmount(() => {
   font-size: var(--fs-xs);
   line-height: 1.5;
   color: var(--c-text-3);
+}
+
+/* ── 手机档 ──
+   采集面板在手机上整屏铺满，而不是「720 宽、最高 90vh」的浮窗：
+   粘贴框一聚焦就弹键盘，视口只剩一半，90vh 的浮窗会被键盘顶到只剩一条缝。
+   整屏之后正文自己滚，键盘出现时只有正文区变矮，标题与页签不动。 */
+@media (max-width: 899px) {
+  .ingest {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  /* 标题与「关闭」占一行，页签换到第二行铺满整宽 ——
+     三样挤一行时，页签会被压成「粘贴 / 更多」两个 40px 的小块 */
+  .head {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: calc(var(--space-3) + env(safe-area-inset-top, 0px)) var(--space-3) var(--space-3);
+  }
+
+  .head h2 {
+    font-size: var(--fs-md);
+  }
+
+  .tabs {
+    order: 3;
+    width: 100%;
+  }
+
+  .tab {
+    flex: 1;
+    min-height: 36px;
+    text-align: center;
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    /* 底部多留一档安全区：全面屏的 Home 条会压住最后一个输入框 */
+    padding: var(--space-3) var(--space-3)
+      calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .split {
+    margin: var(--space-4) 0 var(--space-3);
+  }
 }
 </style>

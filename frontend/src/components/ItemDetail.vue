@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { motion } from 'motion-v'
 
@@ -49,6 +49,17 @@ const tab = ref('summary')
 const organizing = ref(false)
 /** 换内容时的进场过渡：时长读 --dur-enter，减少动效时归零（不是 1ms） */
 const swapTransition = motionTransition()
+/**
+ * 入场只给「详情第一次画出来」那一次。
+ *
+ * motion 的 `initial` 在**每个新 key 挂载时**都会重新读一遍，所以换一条内容就会
+ * 从 `opacity: 0` 重播一次 —— 连点列表时每点一下标题区空 180ms，看着像闪。
+ * 点着列表找东西的人要的是「立刻换成那一条」，不是再看一遍入场。
+ */
+const detailEntered = ref(false)
+onMounted(() => {
+  detailEntered.value = true
+})
 // 问答点 [n] 跳过来时定位的那一段：{text, key}。key 每次跳转都变，
 // 目的是让 RawPane 即使跳的是同一段也能重新滚动一次。
 const focus = ref(null)
@@ -502,13 +513,13 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
-      <!-- 换一条内容时的进场：整体上移 6px + 淡入。
-           key 绑 item.id 是必须的——InsightPanel 的折叠状态在 setup 里初始化，
-           组件复用的话「从待整理切到已整理」不会重新决定展开/收起。 -->
+      <!-- key 绑 item.id 是必须的——InsightPanel 的折叠状态在 setup 里初始化，
+           组件复用的话「从待整理切到已整理」不会重新决定展开/收起。
+           进场只在第一次（`initial: false` 之后就是直接出现在终态）。 -->
       <motion.div
         :key="item.id"
         class="detail-swap"
-        :initial="{ opacity: 0, y: 6 }"
+        :initial="detailEntered ? false : { opacity: 0, y: 6 }"
         :animate="{ opacity: 1, y: 0 }"
         :transition="swapTransition"
       >
@@ -810,5 +821,37 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+}
+
+/* ── 手机档 ──
+   详情在手机上是一整屏（列表让位），左右只留 12px：40px 的纸面边距在 390 宽的屏幕上
+   会把正文压到 310px，中文一行不到 20 字。上下同理收一档，顶部返回条已经给了视觉留白。 */
+@media (max-width: 899px) {
+  .detail {
+    padding: var(--space-3) var(--space-3) 0;
+  }
+
+  /* 四个指标块排 2×2：auto-fit + 180px 的最小宽度在 390 宽下会掉成 1 列，
+     一屏只能看见「原文」一块，剩下的要滚两屏 */
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 页签可横向滑动（AnimatedTabs 自己就是 overflow-x:auto），
+     但要让最后一项不被右边切掉半格 */
+  .detail :deep(.detail-tabs) {
+    margin-top: var(--space-3);
+    margin-bottom: var(--space-2);
+    padding-right: var(--space-2);
+  }
+
+  .detail-state {
+    padding-bottom: var(--space-6);
+  }
+
+  /* 正文纸面的内边距在手机上收一档：`app.css` 的 .pane 是 16/20/24 */
+  .detail-body :deep(.pane) {
+    padding: var(--space-3) var(--space-3) var(--space-5);
+  }
 }
 </style>

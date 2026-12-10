@@ -399,4 +399,23 @@ function clearKeyword() {
   flex-direction: column;
   gap: var(--space-2);
 }
+
+/* ── 手机档 ──
+   列表现在贴满整屏宽（不再是一条 320px 的栏），所以左右内边距要收到 12px：
+   原来 8px 的列表内边距 + 12px 的工具栏内边距，在桌面是两栏之间的呼吸，
+   在手机上会变成「内容比标题还靠里」的错位。 */
+@media (max-width: 899px) {
+  .list-toolbar {
+    padding: var(--space-3) var(--space-3) var(--space-2);
+    gap: var(--space-2);
+  }
+
+  .rows {
+    padding: var(--space-1) var(--space-2) var(--space-4);
+  }
+
+  .list-truncated {
+    padding: var(--space-1) var(--space-3);
+  }
+}
 </style>

@@ -2,39 +2,42 @@
 /**
  * 加载状态：脉冲骨架屏与旋转加载图标两种模式。
  *
- * 与 `ui/Skeleton.vue` **props 契约一致**（`variant` / `width` / `height` / `index`），
- * 可原位替换。两处刻意不同：
+ * 全站唯一的骨架组件（旧的扫光版 `ui/Skeleton.vue` 已于 2026-12-09 删除：零引用，且还在用
+ * `background-position` 扫光 —— 那正是 11-17 审计修掉的那一类）。props 沿用 `variant` /
+ * `width` / `height` / `index`，调用点一行都不用改。两条约定：
  *
- * 1. **动画方式**：Skeleton 是 shimmer 扫光（全站默认），这里是「呼吸」——
- *    用于单个大块占位（整张卡片、整块面板），扫光在大块上会显得廉价。
- *    骨架的透明度动画用弹簧循环而非 CSS 关键帧：弹簧的缓入缓出是连续的，
- *    硬切的关键帧在长时间等待里会显得机械。
- *    **循环必须用 `repeatType: 'mirror'`**——实测 `spring` 配 `'reverse'` 跑完一个来回
- *    就卡死在峰值（见 utils/spring.js 的注释），那正是「看起来生硬」的根因。
- * 2. **骨架不带 `role="status"`**。Skeleton 是 `aria-hidden` 的纯占位，播报由调用方的
+ * 1. **动画方式是「呼吸」而不是扫光** —— 这块多用于单个大块占位（整张卡片、整块面板），
+ *    扫光在大块上会显得廉价。
+ *    **呼吸走 CSS 关键帧**（`l-breathe`），不再用 motion 的弹簧循环：每条骨架
+ *    原先都是 rAF 里逐帧写 opacity，一屏 6–9 条并发、永不自行停止，低端机上
+ *    是可感知的主线程成本；换成 CSS 后整条动画交给合成器。
+ *    错峰不再从 DOM 读 `--stagger` 再用 JS 算秒数，直接 `calc(var(--stagger) * var(--i))` ——
+ *    reduced-motion 下令牌本身是 0ms，这里跟着归零。
+ * 2. **骨架不带 `role="status"`**。它是 `aria-hidden` 的纯占位，播报由调用方的
  *    容器负责（ItemDetail 的 `.detail-refreshing` 就是 `role="status"`）。
  *    一屏 7 根骨架各带一个 live region，读屏会念七遍「正在加载」——所以只有 spinner 播报。
  *
  * 超过 300ms 的等待必须有骨架或进度，不能只留空白或一个转圈。
  *
- * 依赖：vue、motion-v、utils/spring.js、ui/Icon.vue。体积约 6.3 KB（gzip 3.1 KB）（未压缩）。
+ * `stiffness` / `damping` / `mass` 三个 props 是弹簧版留下的，换成关键帧后用不到 ——
+ * 留着只为不打断既有调用点，传了也不报错，只是不再改变手感。
+ *
+ * 依赖：vue、ui/Icon.vue。体积约 4 KB（gzip 2 KB）（未压缩）。
  */
-import { computed, onMounted, ref } from 'vue'
-import { motion } from 'motion-v'
+import { computed } from 'vue'
 
 import Icon from './Icon.vue'
-import { springLoop } from '../utils/spring'
 
 const props = defineProps({
   // skeleton | spinner
   mode: { type: String, default: 'skeleton' },
-  // 骨架的形状：text | block | circle（与 ui/Skeleton.vue 同一套语义）
+  // 骨架的形状：text | block | circle
   variant: { type: String, default: 'text' },
   // 骨架条数：列表三条就是三行，不要用一个通栏矩形糊过去
   lines: { type: Number, default: 1 },
   width: { type: String, default: '' },
   height: { type: String, default: '' },
-  // 列表里依次入场时用，单位是 --stagger 的倍数（与 ui/Skeleton.vue 同义）
+  // 列表里依次入场时用，单位是 --stagger 的倍数
   index: { type: Number, default: 0 },
   size: { type: [Number, String], default: 20 },
   // 只对 spinner 生效：骨架是纯占位，读屏播报由调用方的容器负责（见下方 aria 说明）
@@ -44,34 +47,13 @@ const props = defineProps({
   mass: { type: Number, default: 0 },
 })
 
-const overrides = computed(() => ({
-  stiffness: props.stiffness,
-  damping: props.damping,
-  mass: props.mass,
-}))
-
-const loop = computed(() => springLoop('gentle', overrides.value))
-
-// --stagger 以 tokens 为唯一真源，不在这里写死 36ms（reduced-motion 下令牌本身是 0ms）
-const stagger = ref(0.036)
-onMounted(() => {
-  if (typeof document === 'undefined') return
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--stagger').trim()
-  if (!raw) return
-  const n = parseFloat(raw)
-  if (!Number.isFinite(n)) return
-  stagger.value = raw.endsWith('ms') ? n / 1000 : n
-})
-
-const delayed = computed(() => ({ ...loop.value, delay: props.index * stagger.value }))
-
 const px = computed(() => {
   const n = Number(props.size)
   return Number.isFinite(n) ? n : 20
 })
 
 // 最后一行短一截：等宽的骨架看起来像表格，而不是「还没到的文字」。
-// **单条时什么都不返回**：Skeleton 就是「不给宽度就留空」（display:block 自然撑满父容器），
+// **单条时什么都不返回**：骨架就是「不给宽度就留空」（display:block 自然撑满父容器），
 // 硬写 100% 在 flex 父容器里行为不同（实测旧='' 新='100%'）。
 const lineWidth = (index) => {
   if (props.width) return props.width
@@ -97,31 +79,25 @@ const barStyle = (index) => {
     <Icon name="spinner" :size="px" class="l-spinner-icon" />
   </span>
 
-  <!-- skeleton 单条：**不套容器**，与 ui/Skeleton.vue 一样只出一个 span。
-       套一层 flex 容器会改变父容器的 gap 与百分比宽度的参照，替换 Skeleton 时整块布局会走形。 -->
-  <motion.span
+  <!-- skeleton 单条：**不套容器**，只出一个 span。
+       套一层 flex 容器会改变父容器的 gap 与百分比宽度的参照，骨架会整块走形。 -->
+  <span
     v-else-if="lines === 1"
     class="l-skeleton-bar"
     :class="`l-skeleton-${variant}`"
-    :style="barStyle(0)"
+    :style="{ ...barStyle(0), '--i': index }"
     aria-hidden="true"
-    :initial="{ opacity: 0.45 }"
-    :animate="{ opacity: [0.45, 1] }"
-    :transition="delayed"
   />
 
-  <!-- skeleton 多条 -->
+  <!-- skeleton 多条：错峰靠 CSS 变量，`--i` 就是第几行 -->
   <span v-else class="l-skeleton" :class="{ 'is-circle': variant === 'circle' }">
-    <motion.span
+    <span
       v-for="index in lines"
       :key="index"
       class="l-skeleton-bar"
       :class="`l-skeleton-${variant}`"
-      :style="barStyle(index - 1)"
+      :style="{ ...barStyle(index - 1), '--i': index }"
       aria-hidden="true"
-      :initial="{ opacity: 0.45 }"
-      :animate="{ opacity: [0.45, 1] }"
-      :transition="delayed"
     />
   </span>
 </template>
@@ -138,10 +114,27 @@ const barStyle = (index) => {
   display: block;
   border-radius: var(--radius-sm);
   background: var(--c-bg-2);
+  /* 呼吸：1.6s 一个来回，ease-in-out + alternate 的曲线与原先弹簧的观感一致，
+     但整条动画在合成器上跑 —— 一屏八九条骨架时不再每帧抢主线程。
+     时长没有对应令牌（--dur-* 最长 350ms，那是交互反馈的档位，不是环境光），
+     与 `.l-spinner-icon` 的 0.9s 同一类局部常量，就近写在组件里。 */
+  animation: l-breathe 1.6s ease-in-out infinite alternate;
+  /* 错峰：--stagger 由 tokens 给（reduced-motion 下是 0ms），--i 是第几行 */
+  animation-delay: calc(var(--stagger, 36ms) * var(--i, 0));
 }
 
-/* 三种形状的默认尺寸与 ui/Skeleton.vue 逐条一致（12 / 64 / 32）。
-   占位尺寸不一致，替换时内容到达就会跳动——那比等待本身更难受。 */
+@keyframes l-breathe {
+  from {
+    opacity: 0.45;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* 三种形状的默认尺寸（12 / 64 / 32）：与内容到达后的行高、块高对齐。
+   占位尺寸不一致，内容到达就会跳动——那比等待本身更难受。 */
 .l-skeleton-text {
   height: 12px;
   border-radius: 3px;
@@ -173,10 +166,16 @@ const barStyle = (index) => {
   animation: u-spin 0.9s linear infinite;
 }
 
-/* 减少动效：旋转放慢而不是停掉——停掉的话「正在加载」这个状态就没有任何视觉表达了 */
+/* 减少动效：旋转放慢而不是停掉——停掉的话「正在加载」这个状态就没有任何视觉表达了。
+   骨架的呼吸停掉并给一个固定半透明：它不是状态指示，静止的灰条已经足够表达「这里还没到」。 */
 @media (prefers-reduced-motion: reduce) {
   .l-spinner-icon {
     animation-duration: 2.4s;
+  }
+
+  .l-skeleton-bar {
+    animation: none;
+    opacity: 0.7;
   }
 }
 </style>

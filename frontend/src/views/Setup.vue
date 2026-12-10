@@ -575,4 +575,56 @@ watch(componentsTick, loadComponents)
 .grow {
   flex: 1;
 }
+
+/* ── 手机档 ──
+   底部那三个按钮在桌面上靠 `.grow` 分成「左一个 / 右两个」；
+   390 宽下三颗并排每个只剩 110px，「先不下载，稍后再说」会被压成两行。
+   改成竖排、各占满宽：主按钮落在最下面，正好是拇指的位置。 */
+@media (max-width: 899px) {
+  .setup {
+    padding: var(--space-4) var(--space-3) var(--space-6);
+  }
+
+  .hero {
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+
+  .hero-mark {
+    width: 44px;
+    height: 44px;
+  }
+
+  .hero h1 {
+    font-size: var(--fs-lg);
+  }
+
+  .step {
+    padding: var(--space-3);
+  }
+
+  /* 步骤序号与标题在窄屏会顶到 chip 上：让 chip 自己换行到右下方 */
+  .step-head {
+    flex-wrap: wrap;
+  }
+
+  .setup-foot {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+  }
+
+  .setup-foot .grow {
+    display: none;
+  }
+
+  .setup-foot .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .foot-note {
+    text-align: left;
+  }
+}
 </style>

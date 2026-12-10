@@ -24,6 +24,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
 import { AnimatePresence, motion } from 'motion-v'
 
+import { useTheme } from '../composables/useTheme'
 import Icon from './Icon.vue'
 import { spring } from '../utils/spring'
 
@@ -100,6 +101,11 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => window.removeEventListener('resize', measure))
+
+/* 字号档位变化不会触发 resize，但整排页签的文字宽度全变了。
+   不重测的话指示器留在旧宽度上（实测 lg 档窄 4px），看着像弹簧没走准。 */
+const { fontSize } = useTheme()
+watch(fontSize, () => nextTick(measure))
 </script>
 
 <template>

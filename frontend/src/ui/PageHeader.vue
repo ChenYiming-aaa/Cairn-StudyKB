@@ -102,4 +102,58 @@ defineProps({
   gap: var(--space-2);
   flex: none;
 }
+
+/* ── 手机档 ──
+   标题与动作能并排就并排（省一整行），排不下再折行 —— 折行交给 flex-wrap，
+   不写死成 column：复习页的四个统计数占满一整行，问答/导出页只有一颗「历史」。
+   原来写死 column 是为了让「20px 标题 + 两行说明」不把按钮压成两行小字；
+   现在标题 16px、说明只留一行，一颗按钮跟着标题走反而更省地方。 */
+@media (max-width: 899px) {
+  .u-page-header {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding-bottom: var(--space-2);
+  }
+
+  .u-ph-main {
+    /* 基准 200px：标题 + 一行说明要这个宽度才读得通。
+       动作区放得下就并排（问答/导出的「历史」），放不下就整块折到下一行
+       （复习页那四个统计数占 270px）—— 不用写死成 column，也不用去数插槽里有几个元素。 */
+    flex: 1 1 200px;
+    gap: var(--space-2);
+  }
+
+  /* 图标在手机上不画：底部导航已经用同一套图标标了「在哪一页」，
+     这里再画一次只是占掉 34px —— 那一行说明就差这 34px 才能写全。 */
+  .u-ph-icon {
+    display: none;
+  }
+
+  .u-ph-title {
+    font-size: calc(var(--fs-lg) + 1px);
+  }
+
+  /* 说明只留一行：它是「这一页能干什么」的补充，不是状态。
+     两行时页头要占 90px，而手机上一屏只有 700 出头 —— 内容才是主体。 */
+  .u-ph-sub {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-top: 1px;
+    font-size: var(--fs-xs);
+    line-height: 1.5;
+  }
+
+  /* 排不下时整块折到下一行，折下去之后仍然贴左。
+     不写 `margin-left: auto`：主区块自己会涨满，动作自然被推到右边；
+     折行时它独占一行、从左排起 —— 用 auto 的话折下去会变成靠右，跟下面的页签对不齐。 */
+  .u-ph-actions {
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}
 </style>
