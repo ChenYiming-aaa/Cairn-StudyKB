@@ -294,6 +294,14 @@ export const api = {
   createItem: (payload) => post('/api/knowledge', payload),
   patchItem: (id, payload) => patch(`/api/knowledge/${id}`, payload),
   deleteItem: (id) => del(`/api/knowledge/${id}`),
+  /** 批量删除：一条失败不影响其余（不存在的 id 只进 missing），返回 { deleted, missing } */
+  bulkDeleteItems: (ids) => post('/api/knowledge/bulk/delete', { ids }),
+  /**
+   * 批量下载的直链（zip）。用 <a download> 触发，别用 window.open：
+   * 桌面外壳把同源 window.open 一律 deny（desktop/main.js 的 setWindowOpenHandler），
+   * 点了会静默无反应；而 <a download> 走的是下载通道，Electron 会弹系统保存框。
+   */
+  bulkFileUrl: (ids) => `${baseUrl()}/api/knowledge/bulk/file?ids=${ids.join(',')}`,
   /** 工作区（T9.9）：列表带每条的内容数与 `none_count`（未归类的数量） */
   workspaces: () => get('/api/workspaces'),
   createWorkspace: (payload) => post('/api/workspaces', payload),

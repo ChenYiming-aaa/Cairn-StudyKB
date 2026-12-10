@@ -88,6 +88,7 @@ const organizingAll = ref(false)
 // 批量移入：勾中的 id 放在页面这一层，失败项要留下、成功项才剔除（H4）
 const picked = ref([])
 const moving = ref(null)
+const deleting = ref(false)
 // T7.1：状态快筛与分类/标签是叠加关系（三个条件一起进 WHERE）
 // T9.9：工作区也是叠加的一维（'' = 全部 | 'none' = 未归类 | number = 某个工作区）
 const filter = reactive({ category: '', tag: '', q: '', status: '', workspace_id: '' })
@@ -355,6 +356,57 @@ async function onMoveItems(payload) {
   await refreshAll()
 }
 
+/**
+ * 批量下载：让浏览器/外壳去下载一个 zip 直链。
+ *
+ * 用 <a download> 而不是 window.open：桌面外壳的 setWindowOpenHandler 会把同源
+ * window.open 一律 deny，点了不会有任何反应；而 <a download> 走下载通道，
+ * Electron 会弹系统保存框，浏览器会存进「下载」目录。
+ * 下载有没有开始这件事界面感知不到，所以只给一句「正在打包」——
+ * 那句「已下载」是假的，文件可能还在写。
+ */
+function onBulkDownload(ids) {
+  if (!ids.length) return
+  const link = document.createElement('a')
+  link.href = api.bulkFileUrl(ids)
+  link.download = ''
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  toast.ok(`正在把 ${ids.length} 条打包下载`)
+}
+
+/**
+ * 批量删除：一次请求，服务端逐条删。
+ *
+ * 与移入同一套纪律：**没删成的留在勾选里**，成功的剔掉 —— 否则用户只能整批重来，
+ * 而那几条已经没了。`missing`（另一处刚删过）算删掉，不该留在勾选里吓人。
+ */
+async function onBulkDelete(ids) {
+  if (!ids.length || deleting.value) return
+  deleting.value = true
+  try {
+    const res = await api.bulkDeleteItems(ids)
+    const gone = new Set([...(res.deleted || []), ...(res.missing || [])])
+    picked.value = picked.value.filter((id) => !gone.has(id))
+    // 与单条删除（onDeleted）同一套收尾：草稿和阅读位置跟着走，
+    // 正在看的那条要是被删了就先放开选中 —— 否则 refreshAll 会拿它再问一次，
+    // 界面虽然会自己收掉，但控制台会多一条 404
+    for (const id of gone) dropLocalTraces(id)
+    if (gone.has(selectedId.value)) {
+      selectedId.value = null
+      detail.value = null
+    }
+    if (gone.size) toast.ok(`已删除 ${gone.size} 条`)
+    if (picked.value.length) toast.error(`还有 ${picked.value.length} 条没删成，留在勾选里了`)
+  } catch (err) {
+    toast.error(friendlyMessage(err))
+  } finally {
+    deleting.value = false
+    await refreshAll()
+  }
+}
+
 /** 详情里的下拉：只改这一条，不刷新整个列表（列表那条的工区标签要跟着变，所以还是刷） */
 async function onMoveOne(payload) {
   try {
@@ -545,9 +597,12 @@ onBeforeUnmount(() => {
         :recent="recent"
         :workspaces="workspaces"
         :moving="moving"
+        :deleting="deleting"
         v-model:picked="picked"
         @select="selectItem"
         @move="onMoveItems"
+        @download="onBulkDownload"
+        @delete="onBulkDelete"
         @search="onSearch"
         @retry="loadList"
         @organize-pending="organizePending"

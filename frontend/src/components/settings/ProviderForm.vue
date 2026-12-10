@@ -130,7 +130,19 @@ async function runProbe() {
 <template>
   <section class="pcard" :class="{ collapsed: !open }">
     <header class="pcard-head" @click="open = !open">
-      <span class="chev" aria-hidden="true">{{ open ? '▾' : '▸' }}</span>
+      <!-- 折叠开关做成真按钮：原来是一个 aria-hidden 的 ▾ 字符，整行虽可点，
+           但键盘和读屏都够不着（Tab 跳不过去、不知道该行可展开）。
+           外面那层 @click 留着是为了手机上整行都能点，代价是按钮自己要 stop。 -->
+      <button
+        type="button"
+        class="chev"
+        :aria-expanded="open"
+        :aria-controls="'pcard-body-' + pid"
+        :aria-label="(conf.label || pid) + (open ? '：收起' : '：展开')"
+        @click.stop="open = !open"
+      >
+        <span class="chev-glyph" :class="{ open }" aria-hidden="true">▸</span>
+      </button>
       <div class="pcard-id">
         <h3 class="pcard-title">
           {{ conf.label || pid }}
@@ -147,7 +159,7 @@ async function runProbe() {
       <span class="pcard-count">{{ models.length }} 个模型</span>
     </header>
 
-    <div v-if="open" class="pcard-body">
+    <div v-if="open" :id="'pcard-body-' + pid" class="pcard-body">
       <div v-if="facts.docsUrl || facts.keyUrl" class="meta-row">
         <a v-if="facts.docsUrl" :href="facts.docsUrl" target="_blank" rel="noreferrer">
           官方文档与价格 ↗
@@ -281,10 +293,40 @@ async function runProbe() {
   background: var(--c-bg-2);
 }
 
+/* 折叠开关：24×24 的按钮，图形仍是 12px 的 ▸，展开时转 90° —— 比换字符稳定（换字符会跳一像素）。
+   `margin: 0 -7px` 把按钮多出来的空白吃掉，箭头中心与原来的字符位置一致，标题不会被推远。
+   可点面积靠 ::after 撑到 44×44：不动布局就能满足手指尺寸，手机上不必另写一套。 */
 .chev {
   flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 -7px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
   color: var(--c-text-3);
   font-size: var(--fs-xs);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chev::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+
+.chev-glyph {
+  display: block;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.chev-glyph.open {
+  transform: rotate(90deg);
 }
 
 .pcard-id {

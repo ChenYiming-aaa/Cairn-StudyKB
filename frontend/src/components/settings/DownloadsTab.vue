@@ -480,6 +480,8 @@ onBeforeUnmount(() => {
   border-radius: 3px;
   background: var(--c-bg-2);
   font-family: var(--font-mono);
-  word-break: break-all;
+  /* 与「关于」页的路径同一条：单个域名超宽才断，不在中间腰斩 */
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 </style>

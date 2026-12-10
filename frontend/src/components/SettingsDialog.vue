@@ -14,6 +14,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useSettings } from '../composables/useSettings'
 import { useUi } from '../composables/useUi'
 import { closeDialog, settleDialog } from '../utils/dialogFade'
+import Icon from '../ui/Icon.vue'
 import AboutTab from './settings/AboutTab.vue'
 import AppearanceTab from './settings/AppearanceTab.vue'
 import DownloadsTab from './settings/DownloadsTab.vue'
@@ -72,45 +73,49 @@ onBeforeUnmount(() => {
       @close="onClose"
       @cancel.prevent="closeDialog(dlg)"
     >
-      <aside class="side">
-        <h2 id="settings-title" class="title">设置</h2>
-        <nav class="tabs" role="tablist" aria-label="设置分类">
-          <button
-            v-for="tab in TABS"
-            :key="tab.id"
-            type="button"
-            class="tab-btn"
-            role="tab"
-            :class="{ on: tab.id === current.id }"
-            :aria-selected="tab.id === current.id"
-            @click="setSettingsTab(tab.id)"
-          >
-            <span class="tab-label">{{ tab.label }}</span>
-          </button>
-        </nav>
-        <p class="side-foot">改动即时保存</p>
-      </aside>
+      <!-- 标题与关闭收成一行：原来「设置」在左栏、「模型」+「关闭」在右栏顶部，
+           手机上前者是三行叠着（设置 / 页签 / 内容标题+关闭），一屏高直接吃掉 140px。
+           现在窗口只有一个标题，关闭固定在这一行的右端，不再跟着内容区标题走。 -->
+      <header class="dlg-head">
+        <h2 id="settings-title" class="dlg-title">设置</h2>
+        <!-- autofocus：打开时光标落在这里，读屏先念标题再让人自己往内容区走 -->
+        <button class="dlg-close" type="button" aria-label="关闭" autofocus @click="closeDialog(dlg)">
+          <Icon name="x" :size="18" />
+        </button>
+      </header>
 
-      <section class="body">
-        <header class="body-head">
-          <h3 class="body-title">{{ current.label }}</h3>
-          <!-- autofocus：打开时光标落在这里，读屏先念标题再让人自己往内容区走 -->
-          <button class="btn btn-sm btn-ghost" type="button" autofocus @click="closeDialog(dlg)">
-            关闭
-          </button>
-        </header>
+      <div class="dlg-main">
+        <aside class="side">
+          <nav class="tabs" role="tablist" aria-label="设置分类">
+            <button
+              v-for="tab in TABS"
+              :key="tab.id"
+              type="button"
+              class="tab-btn"
+              role="tab"
+              :class="{ on: tab.id === current.id }"
+              :aria-selected="tab.id === current.id"
+              @click="setSettingsTab(tab.id)"
+            >
+              <span class="tab-label">{{ tab.label }}</span>
+            </button>
+          </nav>
+          <p class="side-foot">改动即时保存</p>
+        </aside>
 
-        <div class="body-scroll" role="tabpanel" :aria-label="current.label">
-          <ModelTab v-if="current.id === 'model'" />
-          <AppearanceTab v-else-if="current.id === 'appearance'" />
-          <DownloadsTab v-else-if="current.id === 'downloads'" />
-          <AboutTab v-else-if="current.id === 'about'" />
-        </div>
+        <section class="body">
+          <div class="body-scroll" role="tabpanel" :aria-label="current.label">
+            <ModelTab v-if="current.id === 'model'" />
+            <AppearanceTab v-else-if="current.id === 'appearance'" />
+            <DownloadsTab v-else-if="current.id === 'downloads'" />
+            <AboutTab v-else-if="current.id === 'about'" />
+          </div>
 
-        <footer class="body-foot">
-          <span>内容只存在本机；只会发给你配置的模型接口。</span>
-        </footer>
-      </section>
+          <footer class="body-foot">
+            <span>内容只存在本机；只会发给你配置的模型接口。</span>
+          </footer>
+        </section>
+      </div>
     </dialog>
   </Teleport>
 </template>
@@ -118,8 +123,8 @@ onBeforeUnmount(() => {
 <style scoped>
 /* display 只在打开时给：无条件写会把 dialog 的「关着」状态（display: none）盖掉 */
 .settings[open] {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   /* 进场动效与 ui/Dialog 同一套（原来这里是硬弹出来，全站唯一一个没有过渡的模态） */
   animation: settings-in var(--dur-overlay) var(--ease-out) backwards;
 }
@@ -155,18 +160,70 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-md);
 }
 
+/* ── 顶部一行：标题 + 关闭 ──
+   关闭按钮原来挂在内容区的标题行（「模型 / 外观 …」右边），语义上属于整个窗口却长在
+   某个页签里；手机上那一行还与页签、窗口标题叠成三层。现在全站只有这一个关闭入口。 */
+.dlg-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  height: 52px;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.dlg-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.dlg-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--c-text-2);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.dlg-close:hover {
+  background: var(--c-bg-2);
+  color: var(--c-text-1);
+}
+
+/* autofocus 落在这里：指针/程序聚焦时不该出现一圈框，键盘过来才给焦点环。
+   读屏靠 aria-labelledby 念标题，不靠这圈框。 */
+.dlg-close:focus {
+  outline: none;
+}
+
+.dlg-close:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.dlg-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+
 .side {
   display: flex;
   flex-direction: column;
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-3);
   border-right: 1px solid var(--c-border);
   background: var(--c-bg-1);
-}
-
-.title {
-  margin: 0 var(--space-2) var(--space-3);
-  font-size: var(--fs-lg);
-  font-weight: 600;
 }
 
 .tabs {
@@ -218,21 +275,6 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.body-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--c-border);
-}
-
-.body-title {
-  margin: 0;
-  font-size: var(--fs-md);
-  font-weight: 600;
-}
-
 .body-scroll {
   flex: 1;
   min-height: 0;
@@ -251,14 +293,8 @@ onBeforeUnmount(() => {
 /* ── 手机档 ──
    桌面的设置窗是「200px 竖排页签 + 正文」的双栏模态，最小 960×680；
    手机上这两个数字都超出屏幕，硬塞进去等于把正文列压成一条缝。
-   改成整屏铺满、页签横排在最上面（可横滑），正文吃掉剩下的全部高度。 */
+   改成整屏铺满：顶部一行标题+关闭，页签横排在下面，正文吃掉剩下的全部高度。 */
 @media (max-width: 899px) {
-  .settings[open] {
-    display: flex;
-    flex-direction: column;
-    grid-template-columns: none;
-  }
-
   .settings {
     width: 100vw;
     max-width: 100vw;
@@ -270,27 +306,50 @@ onBeforeUnmount(() => {
     border-radius: 0;
   }
 
+  /* 整屏铺满之后，对话框的上沿就是屏幕的上沿：刘海机上不加安全区，
+     「设置」两个字会被状态栏压住 */
+  .dlg-head {
+    height: auto;
+    min-height: 52px;
+    padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) var(--space-2)
+      var(--space-2) var(--space-3);
+  }
+
+  .dlg-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* 桌面是「200px 竖排页签 + 正文」的 grid，切到单列后页签在上、正文在下。
+     `.body` 必须自己 flex:1 —— 桌面上它是 grid 的第二列，高度由行撑着；
+     换成 flex 列之后没有 flex 的话它就只剩内容那么高（外观页签内容短，
+     正文底下的说明条会停在半空，下面露出 300px 背景）。 */
+  .dlg-main {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+  }
+
   .side {
     flex: none;
-    /* 整屏铺满之后，对话框的上沿就是屏幕的上沿：刘海机上不加安全区，
-       「设置」两个字会被状态栏压住 */
-    padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) var(--space-3) 0;
+    padding: 0 var(--space-3);
     border-right: 0;
-    border-bottom: 1px solid var(--c-border);
+    background: var(--c-bg-0);
   }
 
-  .title {
-    margin: 0 0 var(--space-2);
-    font-size: var(--fs-md);
-  }
-
-  /* 页签从竖排换成一条可横滑的胶囊行：四个页签在 390 宽下放不满一行，
-     横滑比折成两行更稳（折行时正文会被再推下去 40px） */
+  /* 页签从竖排换到一行横滑，用下划线代替胶囊：
+     胶囊要 36px 高加外面一圈留白，四个页签就吃掉 60px；下划线只占 44px，
+     而且选中态压在分隔线上，和顶栏导航是同一套语言。
+     四个页签在 390 宽下正好排满，再多一个就横滑（不折行，折了正文要再让 40px）。 */
   .tabs {
     flex-direction: row;
-    gap: var(--space-1);
+    gap: var(--space-4);
     overflow-x: auto;
-    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--c-border);
     scrollbar-width: none;
   }
 
@@ -300,27 +359,37 @@ onBeforeUnmount(() => {
 
   .tab-btn {
     flex: none;
-    min-height: 36px;
+    min-height: 44px;
     justify-content: center;
-    padding: var(--space-1) var(--space-3);
-    border-radius: 999px;
-    background: var(--c-bg-2);
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    border-bottom: 2px solid transparent;
+    /* 压在 .tabs 那条 1px 分隔线上，选中时看不到双线 */
+    margin-bottom: -1px;
+  }
+
+  .tab-btn:hover,
+  .tab-btn.on {
+    background: transparent;
   }
 
   .tab-btn.on {
-    background: var(--c-primary-soft);
+    border-bottom-color: var(--c-primary);
+  }
+
+  .tab-label {
+    font-size: var(--fs-md);
   }
 
   .side-foot {
     display: none;
   }
 
-  .body-head {
-    padding: var(--space-2) var(--space-3);
-  }
-
   .body-scroll {
     padding: var(--space-3);
+    /* 最后一块卡片与底部说明条之间留一口气：贴死会像被截断 */
+    padding-bottom: var(--space-6);
   }
 
   /* 底部同理：全面屏的小白条会盖住这一行说明 */

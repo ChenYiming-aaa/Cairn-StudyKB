@@ -64,7 +64,10 @@
   font-family: var(--font-ui);
   font-size: var(--fs-md);
   font-weight: 500;
-  line-height: 1;
+  /* 不用 1：14px 字的行盒只有 14px，中文上下缘会被裁掉 1–2px
+     （`.btn-label` 带 overflow:hidden，切得干净、看着像字缺了一块）。
+     min-height 固定 34px，行高抬到 1.25 不会让按钮变高。 */
+  line-height: var(--lh-tight);
   white-space: nowrap;
   cursor: pointer;
   transition:

@@ -83,6 +83,23 @@ const lastBackup = computed(() => {
 })
 const backupDir = computed(() => backupInfo.value?.dir || '')
 
+/**
+ * 路径按分隔符切片，渲染时每段后面跟一个 <wbr>。
+ *
+ * 原来靠 `word-break: break-all` 兜底，浏览器在任意字符处断行 ——
+ * 390 宽下 `C:\Users\cwqjk\Desktop\…` 被切成 `Deskto` / `p\知识库…`，
+ * 英文单词从中间腰斩，看着像排版坏了。给了 <wbr> 之后只在 `\` `/` 后面断，
+ * 单词保持完整（单段仍超宽时由 CSS 的 overflow-wrap 兜底）。
+ *
+ * 整句里夹着路径的（`从 <路径> 补过值`、后端的 hint）也走这一支：
+ * 切完只有路径段带断点，句子本身保持原样。
+ */
+function pathParts(value) {
+  const s = String(value || '')
+  if (!s) return ['—']
+  return s.split(/(?<=[\\/])/)
+}
+
 async function loadBackup() {
   try {
     backupInfo.value = await api.backupStatus()
@@ -264,16 +281,22 @@ const hint = computed(() => {
       <dl class="facts">
         <div class="fact">
           <dt>配置文件</dt>
-          <dd>{{ cfg?.env_file || '—' }}</dd>
+          <dd class="path">
+            <template v-for="(seg, i) in pathParts(cfg?.env_file)" :key="i">{{ seg }}<wbr /></template>
+          </dd>
         </div>
         <div class="fact">
           <dt>有没有从老地方拿过配置</dt>
           <dd>
-            <span class="src" :class="cfgState.tone">{{ cfgState.text }}</span>
+            <span class="src" :class="cfgState.tone">
+              <template v-for="(seg, i) in pathParts(cfgState.text)" :key="i">{{ seg }}<wbr /></template>
+            </span>
           </dd>
         </div>
       </dl>
-      <p v-if="cfg?.hint" class="update-note">{{ cfg.hint }}</p>
+      <p v-if="cfg?.hint" class="update-note">
+        <template v-for="(seg, i) in pathParts(cfg.hint)" :key="i">{{ seg }}<wbr /></template>
+      </p>
     </section>
 
     <section class="block">
@@ -285,7 +308,9 @@ const hint = computed(() => {
         </div>
         <div class="fact">
           <dt>备份位置</dt>
-          <dd>{{ backupDir || '—' }}</dd>
+          <dd class="path">
+            <template v-for="(seg, i) in pathParts(backupDir)" :key="i">{{ seg }}<wbr /></template>
+          </dd>
         </div>
       </dl>
       <div class="update-row">
@@ -399,7 +424,15 @@ const hint = computed(() => {
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--c-text-1);
-  word-break: break-all;
+  /* 断点交给 <wbr>（见 pathParts）：这里只在单段本身超宽时兜底，
+     不再用 break-all —— 它会把 Desktop 拆成 Deskto/p */
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/* 路径行：行高松一点，折成两三行时可读 */
+.fact dd.path {
+  line-height: 1.5;
 }
 
 .update {
@@ -453,6 +486,9 @@ const hint = computed(() => {
 .src {
   font-size: var(--fs-xs);
   color: var(--c-text-1);
+  /* 断点同 .fact dd：wbr 给路径，overflow-wrap 只兜单段超宽 */
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .src.ok {
@@ -467,6 +503,9 @@ const hint = computed(() => {
   font-size: var(--fs-xs);
   color: var(--c-text-3);
   line-height: 1.45;
+  /* hint 里可能整条带路径：同样只允许在 wbr 处断，单词不腰斩 */
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .update-note.ok {

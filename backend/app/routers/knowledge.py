@@ -5,11 +5,13 @@ import json
 import logging
 import re
 import sqlite3
+import tempfile
+import zipfile
 from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Query
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.db.conn import get_conn
@@ -256,6 +258,203 @@ def organize_pending(
         conn.close()
 
 
+# ── 批量删除 / 批量下载（2026-12-10）────────────────────────
+# 声明位置必须在这两个端点之前：`/bulk/...` 会被 `/{item_id}/...` 先匹配掉
+# （item_id 是 int，"bulk" 转不过去 → 422），放在后面等于没注册。
+class BulkIdsBody(BaseModel):
+    ids: list[int] = Field(default_factory=list)
+
+
+def _delete_one(conn: sqlite3.Connection, item_id: int) -> bool:
+    """库里删一行 + 盘上清原件与页图；返回是否真删掉。
+
+    单条与批量共用：页图按 file_id 建目录，删内容前先把 file_id 拿到
+    （级联删完就查不到了）。文件清理放在事务之后 —— 事务回滚了不能把盘上的东西删了。
+    """
+    file_ids = [int(r["id"]) for r in file_repo.list_by_item(conn, item_id)]
+    with conn:
+        deleted = repo.delete_item(conn, item_id)
+    if not deleted:
+        return False
+    file_store.purge_item(item_id)
+    for file_id in file_ids:
+        pdf_pages.purge_file(file_id)
+    return True
+
+
+@router.post("/bulk/delete")
+def bulk_delete(body: BulkIdsBody | None = None) -> dict:
+    """按 id 批量删。不存在的 id 只记进 `missing`，不当失败 —— 另一处删过了也算删掉。
+
+    不做「全成功或全失败」：一条失败就整批回滚，用户点第二次还是一样卡在那一条。
+    请求体可以不带（`ids` 缺省就是空）：那样该回「没有选中任何内容」，
+    而不是 FastAPI 那条英文的 422 —— 它会被前端原样摆到用户面前。
+    """
+    ids = [int(x) for x in (body.ids if body else [])][:500]
+    if not ids:
+        raise ApiError("EMPTY_SELECTION", "没有选中任何内容")
+    deleted: list[int] = []
+    missing: list[int] = []
+    conn = get_conn()
+    try:
+        for item_id in ids:
+            if _delete_one(conn, item_id):
+                deleted.append(item_id)
+            else:
+                missing.append(item_id)
+    finally:
+        conn.close()
+    return {"deleted": deleted, "missing": missing, "total": len(deleted)}
+
+
+# 文件名里不能出现的字符：Windows 那九个 + 控制字符。换行也要挡，
+# zip 的 arcname 里带换行会让解压出来的名字多一行。
+_BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f\x7f]')
+
+
+def _safe_name(name: str, fallback: str) -> str:
+    cleaned = _BAD_NAME.sub("_", str(name or "")).strip().strip(".")
+    # 100 是解压端的心理上限：再长 Windows 资源管理器会报「文件名过长」
+    return cleaned[:100] or fallback
+
+
+def _item_markdown(item: dict) -> str:
+    """没有原件的内容导成一篇 Markdown（原始文件不存在时的替身）。
+
+    顺序照「一篇文章该有的读法」：标题 → 出处 → 摘要 → 要点 → 笔记 → 原文。
+    只写库里真有的段落，空段整段不出现（不留 `## 要点` 下面一片空白）。
+    """
+    lines = [f"# {item.get('title') or '未命名'}", ""]
+    meta = []
+    if item.get("source_url"):
+        meta.append(f"- 来源：{item['source_url']}")
+    if item.get("category"):
+        meta.append(f"- 分类：{item['category']}")
+    if item.get("tags"):
+        meta.append("- 标签：" + "、".join(item["tags"]))
+    if item.get("created_at"):
+        meta.append(f"- 收录：{str(item['created_at'])[:10]}")
+    if meta:
+        lines += meta + [""]
+    if (item.get("summary") or "").strip():
+        lines += ["## 摘要", "", item["summary"].strip(), ""]
+    points = item.get("key_points") or []
+    if points:
+        lines += ["## 要点", ""] + [f"{i}. {p}" for i, p in enumerate(points, 1)] + [""]
+    note = (item.get("structured_note") or "").strip()
+    if note:
+        lines += ["## 笔记", "", note, ""]
+    raw = (item.get("raw_content") or "").strip()
+    if raw:
+        lines += ["## 原文", "", raw, ""]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+@router.get("/bulk/file")
+def bulk_file(ids: str = Query(description="逗号分隔的条目 id")):
+    """把选中的几条打包成一个 zip。
+
+    - 有原件的：放原件，用原名（已压缩过的格式直存，不再压一遍浪费时间）
+    - 没有原件的（贴进来的网页/视频/纯文本）：导成同名 `.md`
+    - 另外附一份 `来源链接.txt`：条目里存的网址全列进去，粘到别处还能回到原处
+    """
+    wanted: list[int] = []
+    for raw in str(ids or "").split(","):
+        raw = raw.strip()
+        if raw.isdigit():
+            wanted.append(int(raw))
+    wanted = wanted[:200]  # 一次最多 200 条：再多就不是「挑几条」，该整库备份
+    if not wanted:
+        raise ApiError("EMPTY_SELECTION", "没有选中任何内容")
+
+    conn = get_conn()
+    try:
+        entries: list[tuple[dict, sqlite3.Row | None]] = []
+        for item_id in wanted:
+            row = repo.get_item(conn, item_id)
+            if row is None:
+                continue  # 另一处已经删了：跳过，别让整包失败
+            entries.append((repo.row_to_item(row), _main_file(conn, item_id)))
+    finally:
+        conn.close()
+    if not entries:
+        raise ApiError("NOT_FOUND", "选中的内容都不在了", status=404)
+
+    # 大文件不能整包进内存：32 MB 之后自动落到临时文件（进程退出即消失）
+    spool = tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024)
+    used: set[str] = set()
+    links: list[str] = []
+
+    def claim(name: str) -> str:
+        """同名加 (2)(3)：zip 里两个同名条目解压时会互相覆盖，只剩后一个"""
+        base, dot, ext = name.rpartition(".")
+        if not dot:
+            base, ext = name, ""
+        candidate, n = name, 1
+        while candidate in used:
+            n += 1
+            # `dot` 要留着：rpartition 把点切下去了，不拼回来就成了「重名测试 (2)md」
+            candidate = f"{base} ({n}){dot}{ext}"
+        used.add(candidate)
+        return candidate
+
+    with zipfile.ZipFile(spool, "w") as zf:
+        for item, main in entries:
+            label = item.get("title") or f"item-{item['id']}"
+            if main is not None:
+                path = file_store.abs_path(str(main["stored_path"] or ""))
+                if path.is_file():
+                    zf.write(
+                        path,
+                        claim(_safe_name(main["original_name"] or path.name, f"item-{item['id']}")),
+                        compress_type=zipfile.ZIP_STORED,
+                    )
+                    if item.get("source_url"):
+                        links.append(f"{label}\t{item['source_url']}")
+                    continue
+                # 记了原件但盘上没有了：退回导 Markdown，别在包里留一个坏条目
+                log.warning("item %s 的原件不在了，导出为 Markdown", item["id"])
+            zf.writestr(
+                claim(_safe_name(label, f"item-{item['id']}") + ".md"),
+                _item_markdown(item).encode("utf-8"),
+                compress_type=zipfile.ZIP_DEFLATED,
+            )
+            if item.get("source_url"):
+                links.append(f"{label}\t{item['source_url']}")
+
+        if links:
+            zf.writestr(
+                "来源链接.txt",
+                ("标题\t链接\n" + "\n".join(links) + "\n").encode("utf-8"),
+                compress_type=zipfile.ZIP_DEFLATED,
+            )
+
+    size = spool.tell()
+    spool.seek(0)
+    filename = f"知识库-{len(entries)}条.zip"
+
+    def stream():
+        try:
+            while True:
+                chunk = spool.read(256 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            spool.close()
+
+    return StreamingResponse(
+        stream(),
+        media_type="application/zip",
+        headers={
+            # 文件名是中文：走 RFC 5987 的 filename*，别指望 ascii 的 filename
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
+            "Content-Length": str(size),
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.post("/{item_id}/organize")
 def organize_item(item_id: int):
     """触发整理，返回 task_id（202）；同一时刻只允许一个整理任务在同一条目上跑。"""
@@ -399,18 +598,12 @@ def patch_item(item_id: int, body: PatchBody):
 def delete_item(item_id: int):
     conn = get_conn()
     try:
-        # 页图按 file_id 建目录，删内容前先把 file_id 拿到（级联删完就查不到了）
-        file_ids = [int(r["id"]) for r in file_repo.list_by_item(conn, item_id)]
-        with conn:
-            deleted = repo.delete_item(conn, item_id)
-        if not deleted:
+        # 删内容连带删原件：item_file 行由外键 CASCADE，盘上的目录得自己清（T9.3 / T9.6）
+        # 与批量删除共用 _delete_one，两条路径不会各删一半
+        if not _delete_one(conn, item_id):
             return _not_found()
     finally:
         conn.close()
-    # 删内容连带删原件：item_file 行由外键 CASCADE，盘上的目录得自己清（T9.3 / T9.6）
-    file_store.purge_item(item_id)
-    for file_id in file_ids:
-        pdf_pages.purge_file(file_id)
     return {"id": item_id, "deleted": True}
 
 

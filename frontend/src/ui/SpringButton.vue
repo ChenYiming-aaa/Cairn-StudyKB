@@ -103,7 +103,9 @@ function onClick(event) {
   border-radius: var(--radius-sm);
   font-family: var(--font-ui);
   font-weight: 500;
-  line-height: 1;
+  /* 与 styles/app-shell-v05.css 的 `.btn` 同一条：行高 1 会把 14px 中文的上下缘切掉，
+     高度由 min-height 兜着，抬到 1.25 不会让按钮变高。 */
+  line-height: var(--lh-tight);
   white-space: nowrap;
   cursor: pointer;
   /* 颜色走令牌；缩放交给弹簧，两套各管各的 */

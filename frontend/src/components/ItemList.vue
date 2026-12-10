@@ -15,7 +15,7 @@ import { ref, watch } from 'vue'
 import { vAutoAnimate } from '@formkit/auto-animate/vue'
 
 import SidePanel from './SidePanel.vue'
-import BulkMoveBar from './list/BulkMoveBar.vue'
+import BulkBar from './list/BulkBar.vue'
 import ItemRow from './list/ItemRow.vue'
 import Button from '../ui/SpringButton.vue'
 import EmptyState from '../ui/EmptyState.vue'
@@ -40,9 +40,13 @@ const props = defineProps({
   workspaces: { type: Array, default: () => [] },
   // { done, total }：批量移入进行中。按钮要靠它禁用并显示进度
   moving: { type: Object, default: null },
+  // 批量删除在飞（一次请求，没有逐条进度，所以只要一个布尔）
+  deleting: { type: Boolean, default: false },
 })
 const emit = defineEmits([
   'select', 'search', 'retry', 'organize-pending', 'select-recent', 'create', 'move',
+  // 批量下载（打包成 zip）与批量删除：本组件只负责「选了哪些」，动作在 Knowledge 页
+  'download', 'delete',
   // 「只搜标题」提示里的出路（2026-11-17）：本组件不碰路由，交给 Knowledge 跳检索页
   'open-search',
 ])
@@ -62,7 +66,7 @@ function toggle(id) {
     : [...picked.value, id]
 }
 
-/** 批量移入：条自己只管「选哪些」，移到哪里由 BulkMoveBar 决定。
+/** 批量移入：条自己只管「选哪些」，移到哪里由 BulkBar 决定。
     清空不在这里做 —— 等父级拿到结果，成功的剔掉、失败的留着，见 Knowledge.onMoveItems */
 function onBulkMove(workspaceId) {
   if (!picked.value.length || props.moving) return
@@ -143,13 +147,16 @@ function clearKeyword() {
       显示前 {{ items.length }} 条 / 共 {{ total }} 条
     </p>
 
-    <BulkMoveBar
+    <BulkBar
       v-if="picked.length"
       :count="picked.length"
       :workspaces="workspaces"
-      :busy="Boolean(moving)"
+      :busy="Boolean(moving) || deleting"
       :progress="moving"
+      :busy-kind="deleting ? 'delete' : 'move'"
       @move="onBulkMove"
+      @download="emit('download', [...picked])"
+      @delete="emit('delete', [...picked])"
       @cancel="picked = []"
     />
 

@@ -270,4 +270,12 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
   color: var(--c-text-3);
   font-weight: 400;
 }
+
+/* 手机档：三列在 390 宽下每张卡只剩 114px，预览里那几根色条和 Aa 徽标挤成一团。
+   换两列后每张 177px，预览的层次（底色/条/徽标）才看得出来。 */
+@media (max-width: 899px) {
+  .theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 </style>

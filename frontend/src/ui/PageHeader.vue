@@ -135,13 +135,16 @@ defineProps({
     font-size: calc(var(--fs-lg) + 1px);
   }
 
-  /* 说明只留一行：它是「这一页能干什么」的补充，不是状态。
-     两行时页头要占 90px，而手机上一屏只有 700 出头 —— 内容才是主体。 */
+  /* 说明最多两行：它是「这一页能干什么」的补充，不是状态。
+     原来限一行，结果问答页那句 22 个字的说明被切掉一半（「每条结论都能点回原文」整段没了）——
+     一行省下的 18px 不值这个信息损失。两行的上限仍然拦得住异常长的句子，
+     省略号用 text-overflow 画（line-clamp 自己不画，文字会在行尾硬切）。 */
   .u-ph-sub {
     display: -webkit-box;
-    -webkit-line-clamp: 1;
+    -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    text-overflow: ellipsis;
     margin-top: 1px;
     font-size: var(--fs-xs);
     line-height: 1.5;
