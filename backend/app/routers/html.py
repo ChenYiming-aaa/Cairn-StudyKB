@@ -5,10 +5,13 @@
 """
 from __future__ import annotations
 
+import re
+import tempfile
+import zipfile
 from urllib.parse import quote
 
 from fastapi import APIRouter, Query
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.db.conn import get_conn
@@ -77,6 +80,105 @@ def list_pages(
         return {"items": items, "total": total}
     finally:
         conn.close()
+
+
+class BulkIdsBody(BaseModel):
+    ids: list[int] = Field(default_factory=list)
+
+
+# 声明在 `/{artifact_id}` 那几个之前：`/bulk/file` 只有两段，碰不到单段路由，
+# 但 `/bulk/delete` 是 POST，排在 `/generate` 之后就不会被别的 POST 抢走 ——
+# 位置固定在这里，免得以后加 `/{artifact_id}/xxx` 时顺序一变就撞成 422。
+@router.post("/bulk/delete")
+def bulk_delete(body: BulkIdsBody | None = None) -> dict:
+    """按 id 批量删学习页。不存在的 id 记进 `missing`，不当整批失败。"""
+    ids = list(dict.fromkeys(int(x) for x in (body.ids if body else [])))[:200]
+    if not ids:
+        raise ApiError("EMPTY_SELECTION", "没有选中任何学习页")
+    deleted: list[int] = []
+    missing: list[int] = []
+    conn = get_conn()
+    try:
+        for artifact_id in ids:
+            with conn:
+                dropped = repo.delete(conn, artifact_id)
+            (deleted if dropped else missing).append(artifact_id)
+    finally:
+        conn.close()
+    return {"deleted": deleted, "missing": missing, "total": len(deleted)}
+
+
+_BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f\x7f]')
+
+
+@router.get("/bulk/file")
+def bulk_file(ids: str = Query(description="逗号分隔的学习页 id")):
+    """把选中的几份学习页打成一个 zip（每份一个 `.html`，双击就能离线打开）。"""
+    wanted: list[int] = []
+    for raw in str(ids or "").split(","):
+        raw = raw.strip()
+        if raw.isdigit():
+            wanted.append(int(raw))
+    wanted = list(dict.fromkeys(wanted))[:200]
+    if not wanted:
+        raise ApiError("EMPTY_SELECTION", "没有选中任何学习页")
+
+    conn = get_conn()
+    try:
+        rows = []
+        for artifact_id in wanted:
+            row = repo.get(conn, artifact_id)
+            if row is not None:      # 另一处已经删了：跳过，别让整包失败
+                rows.append(row)
+    finally:
+        conn.close()
+    if not rows:
+        raise ApiError("NOT_FOUND", "选中的学习页都不在了", status=404)
+
+    spool = tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024)
+    used: set[str] = set()
+
+    def claim(name: str, artifact_id: int) -> str:
+        cleaned = _BAD_NAME.sub("_", str(name or "")).strip().strip(".")[:100]
+        base = cleaned or f"学习页-{artifact_id}"
+        candidate, n = f"{base}.html", 1
+        while candidate in used:
+            n += 1
+            candidate = f"{base} ({n}).html"
+        used.add(candidate)
+        return candidate
+
+    with zipfile.ZipFile(spool, "w") as zf:
+        for row in rows:
+            zf.writestr(
+                claim(row["title"], int(row["id"])),
+                row["html_content"],
+                compress_type=zipfile.ZIP_DEFLATED,
+            )
+
+    size = spool.tell()
+    spool.seek(0)
+    filename = f"学习页-{len(rows)}份.zip"
+
+    def stream():
+        try:
+            while True:
+                chunk = spool.read(256 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            spool.close()
+
+    return StreamingResponse(
+        stream(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
+            "Content-Length": str(size),
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/{artifact_id}")

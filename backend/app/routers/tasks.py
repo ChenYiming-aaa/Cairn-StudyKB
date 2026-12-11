@@ -5,6 +5,7 @@ import sqlite3
 
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from app.db.conn import get_conn
 from app.db.repo import tasks as repo
@@ -13,6 +14,10 @@ from app.errors import error_payload
 from app.services import dispatch
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
+
+
+class BulkRetryBody(BaseModel):
+    ids: list[str] = Field(default_factory=list)
 
 
 def _shape(row: sqlite3.Row) -> dict:
@@ -48,6 +53,39 @@ def get_task(task_id: str):
         return _shape(row)
     finally:
         conn.close()
+
+
+# 声明在 `/{task_id}/retry` **之前**：否则 `/bulk/retry` 会先匹配成
+# `task_id="bulk"`（那条路由不收 int，转不过去就直接 404）。
+@router.post("/bulk/retry")
+def bulk_retry(body: BulkRetryBody | None = None):
+    """一次重排多条失败的任务（任务中心勾选后「重试」）。
+
+    逐条照 `dispatch.retry` 的老规矩新建任务、保留原失败现场；失败的那几条
+    连原因一起回给前端，不因为一条卡住就整批放弃 —— 与批量删除同一个口径。
+    """
+    ids = list(dict.fromkeys(str(x) for x in (body.ids if body else [])))[:100]
+    if not ids:
+        return JSONResponse(
+            status_code=400, content=error_payload("EMPTY_SELECTION", "没有选中任何任务")
+        )
+    retried: list[dict] = []
+    failed: list[dict] = []
+    for task_id in ids:
+        try:
+            new_id = dispatch.retry(task_id)
+        except dispatch.NotRetryable as exc:
+            failed.append({"id": task_id,
+                           "reason": f"任务当前状态为 {exc.status}，只有失败的任务可以重试"})
+            continue
+        except KeyError:
+            failed.append({"id": task_id, "reason": "该类型的任务不支持重试"})
+            continue
+        if new_id is None:
+            failed.append({"id": task_id, "reason": "任务不存在"})
+        else:
+            retried.append({"id": task_id, "task_id": new_id})
+    return {"retried": retried, "failed": failed, "total": len(retried)}
 
 
 @router.post("/{task_id}/retry")

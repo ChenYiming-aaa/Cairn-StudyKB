@@ -3,6 +3,7 @@
 - `GET  /api/review/due`            今日待复习（`due_at <= now`，UTC 存储、Python 侧比较）
 - `GET  /api/review/pending`        待人工判断（最近一次作答 `is_correct IS NULL`）
 - `POST /api/review/{question_id}/result`  单独上报一次复习结果并推进间隔
+- `POST /api/review/bulk/result`    整批上报（错题本 / 待人工判断里勾几条一起裁定）
 
 平时不需要手动调 `/result`：`POST /api/quiz/submit` 判完分就已经写/推进了 review_item。
 这个端点存在的理由是「待人工判断」——简答批改失败时 `is_correct IS NULL`，后端**不排期**
@@ -13,7 +14,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.db.conn import get_conn
 from app.db.repo import questions as questions_repo
@@ -24,6 +25,11 @@ router = APIRouter(prefix="/api", tags=["review"])
 
 
 class ResultBody(BaseModel):
+    correct: bool
+
+
+class BulkResultBody(BaseModel):
+    question_ids: list[int] = Field(default_factory=list)
     correct: bool
 
 
@@ -86,26 +92,60 @@ def pending(limit: int = Query(default=20, ge=1, le=100),
         conn.close()
 
 
+def _record_result(conn, question_id: int, correct: bool) -> dict | None:
+    """落一次人工裁定：作答记录 + 复习排期，两件必须一起写。
+
+    **不能省作答记录**：`/review/pending` 认的是「最近一次作答是不是 NULL」，
+    只写 review_item 的话那条 NULL 还在，判完照样被捞回来（2026-11-15 实测踩到，
+    verify_m4 那条断言就是它抓出来的）。沿用上一次的作答内容，不编一个空答案。
+    """
+    last = questions_repo.attempts_of(conn, question_id, limit=1)
+    with conn:
+        questions_repo.save_attempt(
+            conn,
+            question_id=question_id,
+            user_answer=last[0]["user_answer"] if last else None,
+            is_correct=1 if correct else 0,
+            feedback="人工裁定",
+        )
+        return repo.apply(conn, question_id, correct)
+
+
+# 声明在 `/{question_id}/result` **之前**：FastAPI 按声明顺序匹配，反了的话
+# `/review/bulk/result` 会先去尝试 `question_id="bulk"`（转 int 失败 → 422）。
+@router.post("/review/bulk/result")
+def bulk_report(body: BulkResultBody) -> dict:
+    """整批「算我答对 / 算我答错」（错题本与待人工判断都用这一个）。
+
+    不存在的 id 记进 `missing` 而不是整批失败：题可能已被删掉，
+    一条卡住不该让同一批里其余几十条都判不了。
+    """
+    ids = list(dict.fromkeys(int(x) for x in body.question_ids))[:200]
+    if not ids:
+        raise ApiError("EMPTY_SELECTION", "没有选中任何题目")
+    updated: list[int] = []
+    missing: list[int] = []
+    conn = get_conn()
+    try:
+        for question_id in ids:
+            if questions_repo.get_question(conn, question_id) is None:
+                missing.append(question_id)
+                continue
+            _record_result(conn, question_id, body.correct)
+            updated.append(question_id)
+    finally:
+        conn.close()
+    return {"updated": updated, "missing": missing, "total": len(updated),
+            "correct": body.correct}
+
+
 @router.post("/review/{question_id}/result")
 def report(question_id: int, body: ResultBody) -> dict:
     conn = get_conn()
     try:
         if questions_repo.get_question(conn, question_id) is None:
             raise ApiError("QUESTION_NOT_FOUND", f"题目 {question_id} 不存在", status=404)
-        with conn:
-            # 人工裁定也要落到作答记录里。**不能省**：`/review/pending` 认的是
-            # 「最近一次作答是不是 NULL」，只写 review_item 的话那条 NULL 还在，
-            # 判完照样被捞回来（2026-11-15 实测踩到，verify_m4 那条断言就是它抓出来的）。
-            # 沿用上一次的作答内容，不编一个空答案。
-            last = questions_repo.attempts_of(conn, question_id, limit=1)
-            questions_repo.save_attempt(
-                conn,
-                question_id=question_id,
-                user_answer=last[0]["user_answer"] if last else None,
-                is_correct=1 if body.correct else 0,
-                feedback="人工裁定",
-            )
-            scheduled = repo.apply(conn, question_id, body.correct)
+        scheduled = _record_result(conn, question_id, body.correct)
         # `apply` 对 True/False 一定给出排期（2026-11-17 起首次答对也排 2 天后），
         # 只有 `correct is None` 才返回 None，而这个端点不收 None（body.correct 是 bool）
         if scheduled is None:
