@@ -316,6 +316,8 @@ export const api = {
   /** 最近任务列表（T2.9 任务中心），失败项可 retry */
   listTasks: (params) => get('/api/tasks', params),
   retryTask: (taskId) => post(`/api/tasks/${taskId}/retry`),
+  /** 批量重排（任务中心勾选失败项）：返回 { retried, failed, total }，部分失败不算整批失败 */
+  retryTasksBulk: (ids) => post('/api/tasks/bulk/retry', { ids }),
   /** 网页采集：已存在同 URL 时返回 {task_id: null, existing_item_id} */
   ingestUrl: (payload) => post('/api/ingest/url', payload),
   /** 视频采集：返回 {task_id}，四阶段进度靠 pollTask 追 */
@@ -370,6 +372,10 @@ export const api = {
   htmlGenerate: (payload) => post('/api/html/generate', payload),
   htmlPages: (params) => get('/api/html', params),
   deleteHtml: (id) => del(`/api/html/${id}`),
+  /** 批量删学习页：与批量删除内容同一口径（不存在的 id 只进 missing） */
+  bulkDeleteHtml: (ids) => post('/api/html/bulk/delete', { ids }),
+  /** 批量下载学习页的直链（zip）：同样只走 <a download>，别用 window.open */
+  htmlBulkFileUrl: (ids) => `${baseUrl()}/api/html/bulk/file?ids=${ids.join(',')}`,
   htmlUrl: (id) => `${baseUrl()}/api/html/${id}`,
   htmlDownloadUrl: (id) => `${baseUrl()}/api/html/${id}/download`,
   /** 批量交卷并判分（T4.4）；is_correct 可能是 null = 待人工判断，不是答错 */
@@ -410,6 +416,11 @@ export const api = {
    * **字段名是 `correct`**（后端 `ResultBody.correct: bool`），不是 `is_correct`。
    */
   reportReview: (questionId, payload) => post(`/api/review/${questionId}/result`, payload),
+  /**
+   * 整批裁定（错题本 / 待人工判断）：一次报一串 question_id，同一个结果。
+   * 不存在的题只进 `missing`，不整批失败。
+   */
+  reportReviewBulk: (payload) => post('/api/review/bulk/result', payload),
   /** 统计（T5.4）：只读，仪表盘与「今日」条共用一份口径 */
   statsToday: () => get('/api/stats/today'),
   /** 逐日学习强度（贡献热力图）：连续日期，含 0 格，前端不补日期 */

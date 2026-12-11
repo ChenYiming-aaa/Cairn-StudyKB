@@ -14,11 +14,12 @@
  * 抽屉是非模态的：不加遮罩（加了会连顶栏都点不到，而用户常常边看历史边改问题），
  * 按场景由各页自己决定要不要给内容让位（问答页让出整列，学习页只让出页头）。
  */
-import { onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 
 import Icon from './Icon.vue'
 import Skeleton from './Loading.vue'
 import Button from './SpringButton.vue'
+import Checkbox from './Checkbox.vue'
 
 const props = defineProps({
   // 开着才渲染：关的时候由组件内部那段 <Transition> 先淡出 140ms 再摘节点。
@@ -38,9 +39,28 @@ const props = defineProps({
   activeId: { type: [String, Number], default: null },
   delTitle: { type: String, default: '删除这条记录' },
   skeletons: { type: Number, default: 3 },
+  /**
+   * 可勾选（2026-12-11）：学习页的历史要能「勾几条一起删 / 一起下载」。
+   * 默认关着 —— 问答页的历史没有批量动作，多一个勾选框等于多一个疑问。
+   * 勾选态由页面持有（删完没删成的要留在勾选里，和知识库批量删除同一个纪律）。
+   */
+  selectable: { type: Boolean, default: false },
+  picked: { type: Array, default: () => [] },
 })
 
-const emit = defineEmits(['close', 'open', 'remove'])
+const emit = defineEmits(['close', 'open', 'remove', 'pick'])
+
+/** 全选只针对当前这一屏的行：列表是分页给的，全选不能假装覆盖没加载的那些 */
+const allPicked = computed(
+  () => props.items.length > 0 && props.items.every((item) => props.picked.includes(item.id))
+)
+
+function toggleAll() {
+  if (allPicked.value) props.items.forEach((item) => emit('pick', item.id, false))
+  else props.items.forEach((item) => {
+    if (!props.picked.includes(item.id)) emit('pick', item.id, true)
+  })
+}
 
 // 抽屉没有遮罩（加了连顶栏都点不到），Esc 就是「点外面关掉」的替代。
 // 放组件里而不是各页各写一份：学习页那份原来没接管 Esc，同一个抽屉两种手感。
@@ -58,8 +78,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <header class="sd-head">
         <h2 class="sd-title">{{ title }}</h2>
         <span v-if="total !== null" class="sd-total">共 {{ total }} 条</span>
+        <!-- 全选只指向「这一屏已经加载的行」，按钮上的字说明范围 -->
+        <Button
+          v-if="selectable && items.length && !loading"
+          size="sm"
+          variant="ghost"
+          @click="toggleAll"
+        >{{ allPicked ? '全不选' : '全选' }}</Button>
         <Button size="sm" @click="$emit('close')">关闭</Button>
       </header>
+
+      <!-- 批量条的落点：页面自己给（学习页给「打包下载 / 删除」，问答页不给） -->
+      <slot name="bulk" />
 
       <!-- 骨架与真实行同构：同样是「标题 + 一行补充 + 一行元信息」三段，
            行高、内边距、行间距都照抄，数据到达时抽屉不跳高度 -->
@@ -79,8 +109,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           v-for="item in items"
           :key="item.id"
           class="sd-item"
-          :class="{ on: item.id === activeId }"
+          :class="{ on: item.id === activeId, 'is-picked': selectable && picked.includes(item.id) }"
         >
+          <Checkbox
+            v-if="selectable"
+            class="sd-pick"
+            input-class="pick"
+            :label="`选择「${item.title}」`"
+            :model-value="picked.includes(item.id)"
+            @update:model-value="$emit('pick', item.id)"
+          />
           <button class="sd-main" type="button" @click="$emit('open', item)">
             <span class="sd-row-title">
               <slot name="title" :item="item">{{ item.title }}</slot>
@@ -175,6 +213,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 /* 当前打开的这一条：不加粗、不换字号，只靠底色和一条主色边区分 */
 .sd-item.on {
   border-color: var(--c-primary);
+  background: var(--c-primary-soft);
+}
+
+/* 勾选框单独占一列：贴左、垂直居中，不跟着行内容上下走 */
+.sd-pick {
+  flex: none;
+  align-self: center;
+  padding-left: var(--space-2);
+}
+
+.sd-item.is-picked {
   background: var(--c-primary-soft);
 }
 

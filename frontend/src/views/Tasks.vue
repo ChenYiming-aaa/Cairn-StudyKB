@@ -3,9 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, friendlyMessage } from '../api/client'
+import BulkTray from '../components/list/BulkTray.vue'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
 import Button from '../ui/SpringButton.vue'
+import Checkbox from '../ui/Checkbox.vue'
 import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
 import Skeleton from '../ui/Loading.vue'
@@ -203,6 +205,11 @@ async function load() {
     const data = await api.listTasks({ limit: 50 })
     tasks.value = data.items || []
     total.value = data.total || 0
+    // 轮询会把行整体换掉：勾着的任务如果已经成功/消失，就不该还留在勾选里
+    const alive = new Set(
+      tasks.value.filter((task) => task.status === 'failed').map((task) => task.id)
+    )
+    picked.value = picked.value.filter((id) => alive.has(id))
     schedule()
   } catch (err) {
     errorText.value = friendlyMessage(err)
@@ -236,6 +243,35 @@ async function retry(task) {
   }
 }
 
+/* ── 批量重试（2026-12-11）──
+ * 只有失败的组能勾：成功的组没有「重试」这件事，给它勾选框等于给一个假动作。
+ * 勾的是组里那条失败任务的 id —— 一个组同时最多只有一条失败（foldGroup 取第一条）。 */
+const picked = ref([])
+const bulkBusy = ref(false)
+
+function togglePick(taskId) {
+  picked.value = picked.value.includes(taskId)
+    ? picked.value.filter((id) => id !== taskId)
+    : [...picked.value, taskId]
+}
+
+async function bulkRetry() {
+  if (!picked.value.length || bulkBusy.value) return
+  bulkBusy.value = true
+  try {
+    const res = await api.retryTasksBulk([...picked.value])
+    toast.ok(`已重新排队 ${res.total} 个任务`)
+    // 部分失败照样报出来：一条状态不对不该让其余几十条默默放弃
+    if (res.failed?.length) toast.info(`${res.failed.length} 个没能重排：${res.failed[0].reason}`)
+    picked.value = []
+    await load()
+  } catch (err) {
+    toast.error(friendlyMessage(err))
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
 onMounted(load)
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
@@ -251,6 +287,14 @@ onBeforeUnmount(() => {
     </PageHeader>
 
     <p v-if="errorText" class="error">{{ errorText }}</p>
+
+    <BulkTray v-if="picked.length" :count="picked.length" unit="个" :busy="bulkBusy" @cancel="picked = []">
+      <template #default="{ busy }">
+        <button class="btn btn-sm" type="button" :disabled="busy" @click="bulkRetry">
+          {{ busy ? '正在排队…' : '重试' }}
+        </button>
+      </template>
+    </BulkTray>
 
     <!-- 任务还没到时先铺满一屏与 .row 同构的占位：状态徽标 + 类型 + 进度 + 按钮 + 时间。
          原来是页面上一句「加载中…」，任务到达时整屏从一句话变成一列行，视线要重新找位置 -->
@@ -276,6 +320,14 @@ onBeforeUnmount(() => {
     <ul v-else class="rows">
       <li v-for="group in groups" :key="group.key" class="row">
         <div class="row-main">
+          <Checkbox
+            v-if="group.failed"
+            class="row-pick"
+            input-class="pick"
+            :label="`选择「${group.label}」这条失败的任务`"
+            :model-value="picked.includes(group.failed.id)"
+            @update:model-value="togglePick(group.failed.id)"
+          />
           <span class="badge" :class="statusView(group.status)[1]">
             {{ statusView(group.status)[0] }}
           </span>
@@ -421,6 +473,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: var(--space-3);
   font-size: var(--fs-sm);
+}
+
+/* 勾选框不参与收缩：400px 宽的一行里，它被压扁就变成一条细线 */
+.row-pick {
+  flex: none;
+  align-self: center;
 }
 
 .type {

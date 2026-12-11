@@ -67,6 +67,19 @@ const listError = ref('')
 const keyword = ref('')
 
 const itemId = ref(null)
+/**
+ * 多选材料（2026-12-11）：一次挑几条，各出一套题，合成一轮作答。
+ *
+ * 存在理由：一个工作区十几条材料时，「一条一条出、一条一条做」要来回点十几次。
+ * 题仍然按各自材料入库（`source_item_id` 不变，交卷、「看原文」都对得上），
+ * 只是把它们摆在同一个作答器里。
+ *
+ * `multi` 是「现在是不是多选模式」：默认单选（点一下就换材料），
+ * 打开后点行变成勾选 —— 不这么做的话，单选那个「点哪条就是哪条」的手感会丢。
+ * `pickedIds` 里第一条就是当前材料（`itemId`），单材料的入口（做已有题 / 按卷练）仍认它。
+ */
+const multi = ref(false)
+const pickedIds = ref([])
 const types = ref(['single'])
 const difficulty = ref('understand')
 const count = ref(5)
@@ -74,6 +87,9 @@ const count = ref(5)
 const questions = ref([])
 const skips = ref(0)
 const requested = ref(0)
+// 多选材料时「正在出第几条」（1-based）：一个 SSE 跑完才轮到下一条，进度得说出来
+const batchAt = ref(0)
+const batchTotal = ref(0)
 const genError = ref('')
 const runKey = ref(0)
 let controller = null
@@ -123,6 +139,9 @@ function saveRun() {
     sessionStorage.setItem(RUN_KEY, JSON.stringify({
       questions: questions.value,
       itemId: itemId.value,
+      // 多选材料出的那一轮：续跑时把勾选一起搬回来，否则「再做一遍」只剩一条材料
+      pickedIds: pickedIds.value,
+      multi: multi.value,
       types: types.value,
       difficulty: difficulty.value,
       count: count.value,
@@ -166,6 +185,8 @@ function resumeRun() {
   }
   questions.value = run.questions
   if (run.itemId !== undefined) itemId.value = run.itemId
+  if (Array.isArray(run.pickedIds) && run.pickedIds.length) pickedIds.value = run.pickedIds
+  multi.value = Boolean(run.multi) && pickedIds.value.length > 1
   if (Array.isArray(run.types) && run.types.length) types.value = run.types
   if (run.difficulty) difficulty.value = run.difficulty
   if (run.count) count.value = run.count
@@ -176,9 +197,29 @@ function resumeRun() {
   runKey.value += 1
 }
 
-const pickedTitle = computed(() => items.value.find((it) => it.id === itemId.value)?.title || '')
-const canGenerate = computed(() => itemId.value !== null && types.value.length > 0)
-const estimate = computed(() => (count.value > 10 ? '约需 30–60 秒' : '约 10–20 秒'))
+const pickedTitle = computed(() => {
+  if (multi.value && pickedIds.value.length > 1) return `已选 ${pickedIds.value.length} 条材料`
+  return items.value.find((it) => it.id === itemId.value)?.title || ''
+})
+/** 这一轮要出题的材料：单选就是当前那条，多选就是勾上的那几条（顺序 = 勾选顺序） */
+const targets = computed(() =>
+  multi.value && pickedIds.value.length
+    ? pickedIds.value
+    : (itemId.value !== null ? [itemId.value] : [])
+)
+const canGenerate = computed(() => targets.value.length > 0 && types.value.length > 0)
+/** 出题按钮上的字：多选时说明「按几条材料」，单选时带材料名 */
+const generateLabel = computed(() => {
+  if (phase.value === 'generating') return '出题中…'
+  if (targets.value.length > 1) return `按 ${targets.value.length} 条材料出题`
+  return `出题${pickedTitle.value ? `：${pickedTitle.value}` : ''}`
+})
+const estimate = computed(() => {
+  const each = count.value > 10 ? '30–60 秒' : '10–20 秒'
+  return targets.value.length > 1
+    ? `${targets.value.length} 条材料各出一套，每条约 ${each}`
+    : `约需 ${each}`
+})
 
 /**
  * 选中的是不是一份试卷（T10.5）。
@@ -230,6 +271,9 @@ async function loadItems() {
     const data = await api.listItems({ status: 'ready', page_size: PAGE_SIZE, q: keyword.value || undefined })
     items.value = data.items || []
     total.value = data.total || 0
+    // 换了关键词/刷新后，勾着的材料可能已经不在这一屏：剔掉，别去出看不见的题
+    const alive = new Set(items.value.map((it) => it.id))
+    pickedIds.value = pickedIds.value.filter((id) => alive.has(id))
     const wanted = preselect.value
     preselect.value = null
     if (wanted && items.value.some((it) => it.id === wanted)) {
@@ -258,6 +302,44 @@ function toggleType(type) {
   }
 }
 
+/** 多选材料的上限：5 条 × 20 题 = 一屏 100 道题，再多就不是「做一轮」了 */
+const MAX_BATCH = 5
+
+/**
+ * 多选开关。
+ *
+ * 打开时把当前这条先勾上（否则面板上说「多选」却没材料，按钮还是灰的）；
+ * 试卷不参与多选 —— 它的入口是「按卷练」（整份卷子本来就一起做）。
+ */
+function toggleMulti() {
+  if (phase.value === 'generating') return
+  multi.value = !multi.value
+  if (multi.value) {
+    pickedIds.value = itemId.value !== null && !isExam.value ? [itemId.value] : []
+  } else {
+    pickedIds.value = []
+  }
+}
+
+/** 点材料：单选就换材料，多选就勾上/取消（第一条是当前材料，供单材料入口使用） */
+function pickRow(id) {
+  if (phase.value === 'generating') return
+  if (!multi.value) {
+    itemId.value = id
+    return
+  }
+  if (pickedIds.value.includes(id)) {
+    pickedIds.value = pickedIds.value.filter((x) => x !== id)
+  } else {
+    if (pickedIds.value.length >= MAX_BATCH) {
+      toast.info(`一次最多选 ${MAX_BATCH} 条材料，出完再做下一批`)
+      return
+    }
+    pickedIds.value = [...pickedIds.value, id]
+  }
+  if (pickedIds.value.length) itemId.value = pickedIds.value[0]
+}
+
 /** 只剩一种题型时，那个 chip 点了没反应 —— 置灰并说明，别让用户以为自己点漏了 */
 function isLastType(type) {
   return types.value.length === 1 && types.value.includes(type)
@@ -275,6 +357,13 @@ function tuckConfig() {
   configOpen.value = false
 }
 
+/**
+ * 出一组题。
+ *
+ * 多选材料时逐条调同一个接口（题按各自材料入库，出处不会串），收到的题攒在同一个
+ * 数组里，出完一起交给作答器 —— 中间不停下来让人先做一套。
+ * 中途某一条失败就停在那儿并报出来：继续跑只会把「哪几条没出成」搅成一锅。
+ */
 async function generate() {
   if (!canGenerate.value || phase.value === 'generating') return
   paperRun.value = false
@@ -282,34 +371,43 @@ async function generate() {
   errorTitle.value = '出题失败'
   // 新出一组就是新的一轮：上一轮的续跑记录（如果还有）到此作废
   clearRun()
+  const ids = [...targets.value]
   phase.value = 'generating'
   questions.value = []
   skips.value = 0
-  requested.value = count.value
+  requested.value = count.value * ids.length
   genError.value = ''
+  batchAt.value = 0
+  batchTotal.value = ids.length
   controller = new AbortController()
   tuckConfig()
 
   try {
-    await streamSSE(
-      '/api/quiz/generate',
-      {
-        item_id: itemId.value,
-        types: types.value,
-        difficulty: difficulty.value,
-        count: count.value,
-      },
-      (ev) => {
-        if (ev.type === 'question') questions.value.push(ev.question)
-        else if (ev.type === 'skip') skips.value += 1
-        else if (ev.type === 'error') {
-          const detail = humanDetail(ev.detail)
-          genError.value = `${ev.message || '出题失败'}${detail ? `（${detail}）` : ''}`
-        }
-        else if (ev.type === 'done') requested.value = ev.requested ?? requested.value
-      },
-      { signal: controller.signal }
-    )
+    for (const [index, id] of ids.entries()) {
+      batchAt.value = index + 1
+      await streamSSE(
+        '/api/quiz/generate',
+        {
+          item_id: id,
+          types: types.value,
+          difficulty: difficulty.value,
+          count: count.value,
+        },
+        (ev) => {
+          if (ev.type === 'question') questions.value.push(ev.question)
+          else if (ev.type === 'skip') skips.value += 1
+          else if (ev.type === 'error') {
+            const detail = humanDetail(ev.detail)
+            genError.value = `${ev.message || '出题失败'}${detail ? `（${detail}）` : ''}`
+          }
+          else if (ev.type === 'done') requested.value = ev.requested ?? requested.value
+          // 一条材料报错就不再往下跑：后面的多半是同一个原因（没 Key / 材料读不出来）
+          if (genError.value) controller?.abort()
+        },
+        { signal: controller.signal }
+      )
+      if (genError.value) break
+    }
   } catch (err) {
     if (err?.name !== 'AbortError') genError.value = friendlyMessage(err)
   } finally {
@@ -318,6 +416,8 @@ async function generate() {
     // 一题都没出出来（失败/手动停）：配置得还回去，否则用户改不了题型再来一次
     if (phase.value === 'idle') restoreConfig()
     runKey.value += 1
+    batchAt.value = 0
+    batchTotal.value = 0
     // 这一轮往库里加了题：回到配置时「做已有题（N）」上的数字要是新的
     if (questions.value.length) loadPool()
     if (!questions.value.length && !genError.value) {
@@ -489,7 +589,18 @@ onMounted(async () => {
           </div>
 
           <section class="cfg-block">
-            <h2 class="cfg-title">从哪条材料出题</h2>
+            <div class="cfg-head">
+              <h2 class="cfg-title">从哪条材料出题</h2>
+              <button
+                class="cfg-multi"
+                type="button"
+                :class="{ on: multi }"
+                :aria-pressed="multi"
+                :disabled="phase === 'generating'"
+                :title="multi ? '关闭多选' : '一次选几条，各出一套题'"
+                @click="toggleMulti"
+              >{{ multi ? `多选 ${pickedIds.length}/${MAX_BATCH}` : '多选' }}</button>
+            </div>
             <!-- 列表一长就滚出视野、收起后更是看不见；这一行随时回答「现在拿的是哪条」 -->
             <p v-if="pickedTitle" class="cfg-current" :title="pickedTitle">当前材料：{{ pickedTitle }}</p>
             <input
@@ -525,9 +636,14 @@ onMounted(async () => {
                 <button
                   class="item-row"
                   type="button"
-                  :class="{ on: item.id === itemId }"
-                  :disabled="phase === 'generating'"
-                  @click="itemId = item.id"
+                  :class="{
+                    on: multi ? pickedIds.includes(item.id) : item.id === itemId,
+                    picked: multi && pickedIds.includes(item.id),
+                    'is-exam': multi && item.kind === 'exam',
+                  }"
+                  :disabled="phase === 'generating' || (multi && item.kind === 'exam')"
+                  :title="multi && item.kind === 'exam' ? '试卷按卷练，不参与多选' : ''"
+                  @click="pickRow(item.id)"
                 >
                   <span class="item-title">{{ item.title }}</span>
                   <span v-if="item.kind === 'exam'" class="item-cat exam">试卷</span>
@@ -615,13 +731,14 @@ onMounted(async () => {
                   : (pickedTitle ? `出题：${pickedTitle}` : '出题')"
                 @click="generate"
               >
-                <span class="btn-label">{{ phase === 'generating' ? '出题中…' : `出题${pickedTitle ? `：${pickedTitle}` : ''}` }}</span>
+                <span class="btn-label">{{ generateLabel }}</span>
               </button>
               <p class="cfg-note">{{ estimate }}</p>
               <!-- 已有的题可以重做：不花一次调用重新出，做过的也能再走一遍（方案 §3.2）。
-                   没有题就不渲染 —— 一个点下去只弹「还没有题」的按钮不如不出现 -->
+                   没有题就不渲染 —— 一个点下去只弹「还没有题」的按钮不如不出现。
+                   多选材料时不给：那批题跨了好几条材料，一条的「已有题」数说明不了它 -->
               <button
-                v-if="poolTotal > 0"
+                v-if="poolTotal > 0 && !multi"
                 class="btn cfg-alt"
                 type="button"
                 :disabled="phase !== 'idle' || poolLoading"
@@ -644,7 +761,12 @@ onMounted(async () => {
         <div v-if="phase === 'generating'" class="gen">
           <div class="gen-bar">
             <span class="gen-text">
-              正在出题，已收到 {{ questions.length }} / {{ count }} 题
+              <!-- 多选材料时先报「第几条材料」：一个 SSE 跑完才轮到下一条，
+                   只说「已收到 N 题」会让人以为卡住了 -->
+              <template v-if="batchTotal > 1">
+                第 {{ batchAt }} / {{ batchTotal }} 条材料 · 已收到 {{ questions.length }} 题
+              </template>
+              <template v-else>正在出题，已收到 {{ questions.length }} / {{ count }} 题</template>
             </span>
             <button class="btn btn-sm" type="button" @click="stopGenerating">停止生成</button>
           </div>
@@ -743,6 +865,44 @@ body.is-resizing .body {
   letter-spacing: 0.04em;
 }
 
+/* 小节标题 + 多选开关同一行：开关贴右，标题不缩 */
+.cfg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.cfg-multi {
+  flex: none;
+  padding: 1px var(--space-2);
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  background: var(--c-bg-1);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  color: var(--c-text-2);
+  cursor: pointer;
+}
+
+.cfg-multi:hover:not(:disabled) {
+  border-color: var(--c-primary-border);
+  color: var(--c-text-1);
+}
+
+/* 打开时用主色底：这两个字现在代表一种模式，不是一次性动作 */
+.cfg-multi.on {
+  border-color: var(--c-primary);
+  background: var(--c-primary-soft);
+  color: var(--c-primary-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.cfg-multi:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .cfg-current {
   margin: 0;
   overflow: hidden;
@@ -801,6 +961,17 @@ body.is-resizing .body {
 .item-row.on {
   background: var(--c-primary-soft);
   color: var(--c-primary-ink);
+}
+
+/* 多选模式下勾上的行：左侧一条主色竖线，扫一眼就知道选了几条哪几条 */
+.item-row.picked {
+  box-shadow: inset 2px 0 0 var(--c-primary);
+}
+
+/* 试卷在多选模式下不可选：留在列表里但按住它，说明「按卷练」只在单选时可用 */
+.item-row.is-exam:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .item-title {

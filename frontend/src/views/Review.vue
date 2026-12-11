@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router'
 
 import { api, friendlyMessage } from '../api/client'
 import QuizRunner from '../components/QuizRunner.vue'
+import BulkTray from '../components/list/BulkTray.vue'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
 import AnimatedTabs from '../ui/AnimatedTabs.vue'
+import Checkbox from '../ui/Checkbox.vue'
 import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
 import Skeleton from '../ui/Loading.vue'
@@ -41,6 +43,9 @@ const pendingLoading = ref(false)
 const pendingError = ref('')
 const judging = ref({})            // questionId → 正在上报
 const judgeError = ref({})         // questionId → 失败原因（就地显示，不弹 toast）
+// 批量裁定的勾选（错题本 / 待人工判断）：只存 question_id，换页签清空
+const picked = ref([])
+const bulkBusy = ref(false)
 
 const wrongLoading = ref(false)
 const wrongError = ref('')
@@ -177,9 +182,50 @@ const TABS = computed(() => {
 
 // v-model 直接改 tab，所以「切到哪一页才拉数据」放 watch，不放点击回调
 watch(tab, (key) => {
+  // 勾选是「这一页里」的，换页就作废 —— 否则会把上一页看不见的题一起判掉
+  picked.value = []
   if (key === 'wrong' && !wrongItems.value.length) loadWrong()
   if (key === 'pending') loadPending()
 })
+
+/**
+ * 批量裁定（2026-12-11）：错题本与待人工判断两个页签里勾几条一起判。
+ *
+ * 逐条调用那一版也能用，但一屏 30 道错题就是 30 个请求、30 次 toast；
+ * 后端那条批量接口是同一套写库逻辑，一次事务序列。
+ * 「算我答对」= 移出错题本 / 判过的题按答对排期（2026-11-17 起首次答对也排 2 天后）。
+ */
+async function bulkJudge(correct) {
+  if (!picked.value.length || bulkBusy.value) return
+  bulkBusy.value = true
+  try {
+    const res = await api.reportReviewBulk({ question_ids: [...picked.value], correct })
+    const done = new Set(res.updated || [])
+    if (tab.value === 'wrong') {
+      wrongItems.value = wrongItems.value.filter((row) => !done.has(row.question_id))
+      wrongTotal.value = Math.max(0, wrongTotal.value - done.size)
+    } else {
+      pendingItems.value = pendingItems.value.filter((row) => !done.has(row.question_id))
+      pending.value = Math.max(0, pending.value - done.size)
+    }
+    picked.value = []
+    toast.ok(correct
+      ? `已把 ${done.size} 道题记为答对，下次复习往后推`
+      : `已把 ${done.size} 道题记为答错，明天回到复习队列`)
+    // 题可能已被删掉：不编「全部成功」，也不整批回滚
+    if (res.missing?.length) toast.info(`有 ${res.missing.length} 道题已经不在了，没算进这一批`)
+  } catch (err) {
+    toast.error(friendlyMessage(err))
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+function togglePick(questionId) {
+  picked.value = picked.value.includes(questionId)
+    ? picked.value.filter((id) => id !== questionId)
+    : [...picked.value, questionId]
+}
 
 function startPractice() {
   if (!items.value.length) return
@@ -339,6 +385,15 @@ onMounted(loadDue)
           <button class="btn btn-sm" type="button" @click="loadWrong">刷新</button>
         </span>
       </div>
+      <!-- 勾选后出现的一行：错题本只需要「算我答对」（移出），不提供「算我答错」——
+           本来就是错的题再判一次错没有意义 -->
+      <BulkTray v-if="picked.length" :count="picked.length" unit="题" :busy="bulkBusy" @cancel="picked = []">
+        <template #default="{ busy }">
+          <button class="btn btn-sm" type="button" :disabled="busy" @click="bulkJudge(true)">
+            {{ busy ? '正在记…' : '算我答对' }}
+          </button>
+        </template>
+      </BulkTray>
       <ul v-if="wrongLoading" class="rows" role="status" aria-label="正在加载错题">
         <li v-for="i in 8" :key="i" class="row sk-row">
           <Skeleton variant="text" width="28px" height="10px" :index="i" />
@@ -356,7 +411,19 @@ onMounted(loadDue)
         <button class="btn btn-sm state-actions" type="button" @click="goPractice">去练习</button>
       </div>
       <ul v-else class="rows">
-        <li v-for="item in wrongItems" :key="item.question_id" class="row">
+        <li
+          v-for="item in wrongItems"
+          :key="item.question_id"
+          class="row has-pick"
+          :class="{ 'is-picked': picked.includes(item.question_id) }"
+        >
+          <Checkbox
+            class="row-pick"
+            input-class="pick"
+            :label="`选择「${item.question}」`"
+            :model-value="picked.includes(item.question_id)"
+            @update:model-value="togglePick(item.question_id)"
+          />
           <span class="row-tag">{{ TYPE_LABELS[item.type] || item.type }}</span>
           <span class="row-main">{{ item.question }}</span>
           <button
@@ -384,6 +451,18 @@ onMounted(loadDue)
         <button class="btn btn-sm" type="button" @click="loadPending">刷新</button>
       </div>
 
+      <!-- 同一批里对错混着也能用：判完就按正常规则排下一次复习，页面会各走各的 -->
+      <BulkTray v-if="picked.length" :count="picked.length" unit="题" :busy="bulkBusy" @cancel="picked = []">
+        <template #default="{ busy }">
+          <button class="btn btn-sm" type="button" :disabled="busy" @click="bulkJudge(true)">
+            {{ busy ? '正在记…' : '算我答对' }}
+          </button>
+          <button class="btn btn-sm" type="button" :disabled="busy" @click="bulkJudge(false)">
+            算我答错
+          </button>
+        </template>
+      </BulkTray>
+
       <ul v-if="pendingLoading" class="rows" role="status" aria-label="正在加载待人工判断的题">
         <li v-for="i in 5" :key="i" class="row sk-row">
           <Skeleton variant="text" width="28px" height="10px" :index="i" />
@@ -400,7 +479,19 @@ onMounted(loadDue)
         <p>模型没判出来的简答会先留在这里，等你定对错。</p>
       </div>
       <ul v-else class="rows">
-        <li v-for="item in pendingItems" :key="item.question_id" class="row row-pending">
+        <li
+          v-for="item in pendingItems"
+          :key="item.question_id"
+          class="row row-pending has-pick"
+          :class="{ 'is-picked': picked.includes(item.question_id) }"
+        >
+          <Checkbox
+            class="row-pick"
+            input-class="pick"
+            :label="`选择「${item.question}」`"
+            :model-value="picked.includes(item.question_id)"
+            @update:model-value="togglePick(item.question_id)"
+          />
           <span class="row-tag">{{ TYPE_LABELS[item.type] || item.type }}</span>
           <span class="row-main">{{ item.question }}</span>
           <button
@@ -620,6 +711,26 @@ onMounted(loadDue)
   align-items: center;
 }
 
+/* ── 勾选列（2026-12-11）──
+   只有「错题本 / 待人工判断」两个页签加这一列：待复习页签的动作是「去作答」，
+   不是「判对错」，给它勾选会让人以为能批量跳过今天的队列。 */
+.row.has-pick {
+  grid-template-columns: 18px 44px minmax(0, 1fr) 150px 175px 84px;
+}
+
+.row-pending.has-pick {
+  grid-template-columns: 18px 44px minmax(0, 1fr) 150px 130px auto;
+}
+
+.row-pick {
+  justify-self: center;
+  align-self: center;
+}
+
+.row.is-picked {
+  background: var(--c-primary-soft);
+}
+
 .row-actions {
   display: flex;
   gap: var(--space-1);
@@ -698,6 +809,30 @@ onMounted(loadDue)
     padding: var(--space-3);
     border-radius: 0;
     border-bottom: 1px solid var(--c-border);
+  }
+
+  /* 带勾选的行：勾选框自己占第一列，标签与时间往后挪一格 ——
+     不挪的话三样东西都落在 1/1，叠成一团（桌面是六列，各有各的格子） */
+  .row.has-pick,
+  .row-pending.has-pick {
+    grid-template-columns: 18px auto minmax(0, 1fr);
+  }
+
+  .row.has-pick > .row-pick,
+  .row-pending.has-pick > .row-pick {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .row.has-pick > .row-tag,
+  .row-pending.has-pick > .row-tag {
+    grid-column: 2;
+  }
+
+  .row.has-pick > .row-time,
+  .row-pending.has-pick > .row-time {
+    grid-column: 3;
   }
 
   .row:last-child {

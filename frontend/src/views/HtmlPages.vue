@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, friendlyMessage } from '../api/client'
+import BulkTray from '../components/list/BulkTray.vue'
 import RailToggle from '../components/RailToggle.vue'
 import SidePanel from '../components/SidePanel.vue'
 import { useMobile } from '../composables/useMobile'
@@ -10,6 +11,7 @@ import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
 import Badge from '../ui/Badge.vue'
 import Button from '../ui/SpringButton.vue'
+import Dialog from '../ui/Dialog.vue'
 import Icon from '../ui/Icon.vue'
 import PageHeader from '../ui/PageHeader.vue'
 import SideDrawer from '../ui/SideDrawer.vue'
@@ -139,6 +141,8 @@ async function loadHistory() {
 function toggleHistory() {
   historyOpen.value = !historyOpen.value
   if (historyOpen.value) loadHistory()
+  // 关掉抽屉时勾选作废：下次打开是一份新列表，留着旧 id 会删到看不见的东西
+  else histPicked.value = []
 }
 
 function openArtifact(entry) {
@@ -155,9 +159,56 @@ async function removeArtifact(entry) {
     historyItems.value = historyItems.value.filter((h) => h.id !== entry.id)
     historyTotal.value = Math.max(0, historyTotal.value - 1)
     if (current.value?.id === entry.id) current.value = null
+    histPicked.value = histPicked.value.filter((id) => id !== entry.id)
     toast.ok('已删除这份学习页')
   } catch (err) {
     toast.error(friendlyMessage(err))
+  }
+}
+
+/* ── 历史里的批量操作（2026-12-11）──
+ * 删除与下载各一次请求，与知识库列表同一套纪律：
+ * 没删成的留在勾选里（成功的剔掉），下载走 <a download>（外壳 deny 同源 window.open）。 */
+const histPicked = ref([])
+const bulkBusy = ref(false)
+const bulkConfirm = ref(false)
+
+function toggleHistPick(id) {
+  histPicked.value = histPicked.value.includes(id)
+    ? histPicked.value.filter((x) => x !== id)
+    : [...histPicked.value, id]
+}
+
+function bulkDownload() {
+  if (!histPicked.value.length || bulkBusy.value) return
+  const link = document.createElement('a')
+  link.href = api.htmlBulkFileUrl(histPicked.value)
+  link.download = ''
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  toast.ok(`正在把 ${histPicked.value.length} 份学习页打包下载`)
+}
+
+async function bulkRemove() {
+  bulkConfirm.value = false
+  if (!histPicked.value.length || bulkBusy.value) return
+  bulkBusy.value = true
+  const ids = [...histPicked.value]
+  try {
+    const res = await api.bulkDeleteHtml(ids)
+    const gone = new Set(res.deleted || [])
+    historyItems.value = historyItems.value.filter((h) => !gone.has(h.id))
+    historyTotal.value = Math.max(0, historyTotal.value - gone.size)
+    // 当前预览的那份被删掉时得撤下来，否则右侧 iframe 指着一个已经 404 的地址
+    if (current.value && gone.has(current.value.id)) current.value = null
+    histPicked.value = ids.filter((id) => !gone.has(id))
+    toast.ok(`已删除 ${gone.size} 份学习页`)
+    if (histPicked.value.length) toast.info(`还有 ${histPicked.value.length} 份没删成，留在勾选里`)
+  } catch (err) {
+    toast.error(friendlyMessage(err))
+  } finally {
+    bulkBusy.value = false
   }
 }
 
@@ -349,15 +400,54 @@ onMounted(() => {
       :error="historyError"
       empty="还没有生成过学习页"
       del-title="删除这份学习页"
+      selectable
+      :picked="histPicked"
       @close="historyOpen = false"
       @open="openArtifact"
       @remove="removeArtifact"
+      @pick="toggleHistPick"
     >
+      <template #bulk>
+        <BulkTray
+          v-if="histPicked.length"
+          :count="histPicked.length"
+          unit="份"
+          :busy="bulkBusy"
+          @cancel="histPicked = []"
+        >
+          <template #default="{ busy }">
+            <Button variant="ghost" size="sm" icon="export" :disabled="busy" @click="bulkDownload">
+              打包下载
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="trash"
+              class="bulk-danger"
+              :disabled="busy"
+              @click="bulkConfirm = true"
+            >
+              {{ busy ? '删除中…' : '删除' }}
+            </Button>
+          </template>
+        </BulkTray>
+      </template>
       <template #meta="{ item }">
         {{ shortTime(item.created_at) }} · {{ item.item_count }} 条 ·
         {{ fileSize(item.size_bytes) }}
       </template>
     </SideDrawer>
+
+    <Dialog :open="bulkConfirm" title="删除选中的学习页？" size="sm" @close="bulkConfirm = false">
+      <p class="bulk-text">
+        这 {{ histPicked.length }} 份学习页会一起删掉，<b>不能恢复</b>。
+        内容本身还在知识库里，需要时能重新生成。
+      </p>
+      <template #footer>
+        <Button @click="bulkConfirm = false">取消</Button>
+        <Button variant="danger" icon="trash" data-autofocus @click="bulkRemove">删除</Button>
+      </template>
+    </Dialog>
   </div>
 </template>
 
@@ -487,6 +577,19 @@ body.is-resizing .html-body {
   padding: var(--space-3);
   font-size: var(--fs-xs);
   color: var(--c-text-3);
+}
+
+/* ── 抽屉里的批量删除确认 ── */
+.bulk-text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--c-text-2);
+}
+
+/* 删除是唯一的破坏性动作：默认就带颜色（与知识库列表那条批量条同一做法） */
+.bulk-danger {
+  color: var(--c-danger-ink);
 }
 
 /* 空态里的「＋ 采集内容」：跟说明句分两行，别挤成一句话 */
