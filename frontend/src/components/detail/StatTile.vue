@@ -17,11 +17,29 @@ defineProps({
   icon: { type: String, default: '' },
   // 只有「需要注意」时给 tone，正常态一律用中性色，避免整排彩色
   tone: { type: String, default: 'neutral' }, // neutral | warning | danger
+  /**
+   * 紧凑版：一行「名称 · 数字」，数字用正文字号。
+   * 详情页的「总体概览」现在是一列 236px 宽的侧栏，四个 24px 大数字堆起来
+   * 会把这一栏撑成一屏两张卡；这一版让四个数在一屏里都能看见，
+   * 第二行的说明改用 title（悬停可读），不在窄栏里折成两行。
+   */
+  compact: { type: Boolean, default: false },
 })
 </script>
 
 <template>
-  <div class="stat" :class="`is-${tone}`">
+  <div v-if="compact" class="stat is-compact" :class="`is-${tone}`" :title="hint || label">
+    <span class="stat-head">
+      <Icon v-if="icon" :name="icon" :size="12" />
+      <span class="stat-label">{{ label }}</span>
+    </span>
+    <span class="stat-value">
+      <span class="stat-num">{{ value }}</span>
+      <span v-if="unit" class="stat-unit">{{ unit }}</span>
+    </span>
+  </div>
+
+  <div v-else class="stat" :class="`is-${tone}`">
     <div class="stat-head">
       <Icon v-if="icon" :name="icon" :size="14" />
       <span class="stat-label">{{ label }}</span>
@@ -104,5 +122,32 @@ defineProps({
 
 .stat.is-danger .stat-num {
   color: var(--c-danger-ink);
+}
+
+/* ── 紧凑版（详情页右侧「总体概览」栏）──
+   名称与数字同一行、数字贴右：236px 宽的一栏里，四块竖排卡片的第二行
+   说明永远只能折成两行，读起来像四段小正文。 */
+.is-compact {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.is-compact .stat-head {
+  min-width: 0;
+  gap: 4px;
+}
+
+.is-compact .stat-num {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.is-compact .stat-value {
+  flex: none;
+  margin: 0;
 }
 </style>

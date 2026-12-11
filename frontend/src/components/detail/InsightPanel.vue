@@ -31,6 +31,12 @@ const props = defineProps({
    * 组件本身不判断状态：它不知道 `item`，也不该知道。
    */
   defaultCollapsed: { type: Boolean, default: false },
+  /**
+   * 竖排版（2026-12-11）：详情页把这块从「压在正文上面的一片」改成**右侧一栏**，
+   * 于是它只剩 236px 宽 —— 原来的「主区 + 300px 侧栏」两列在这个宽度里放不下，
+   * 主区会被挤成一条。竖排版把两块叠起来，侧栏的左边框改成上分隔线。
+   */
+  column: { type: Boolean, default: false },
 })
 
 const collapsed = ref(props.defaultCollapsed)
@@ -39,7 +45,11 @@ const bodyMotion = autoAnimateOptions()
 </script>
 
 <template>
-  <section v-auto-animate="bodyMotion" class="insight" :class="{ 'is-collapsed': collapsed }">
+  <section
+    v-auto-animate="bodyMotion"
+    class="insight"
+    :class="{ 'is-collapsed': collapsed, 'is-column': column }"
+  >
     <header class="insight-head">
       <button
         class="insight-toggle"
@@ -191,6 +201,39 @@ const bodyMotion = autoAnimateOptions()
     border-left: none;
     border-top: 1px solid var(--c-border);
   }
+}
+
+/* 竖排版：详情页右侧那一栏（236px）。它没有「窄窗」这一说 ——
+   宽度由外面那列决定，与视口无关，所以不受上面那条媒体查询的约束。 */
+.insight.is-column {
+  margin-bottom: 0;
+}
+
+.insight.is-column .insight-body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.insight.is-column .insight-side {
+  padding-left: 0;
+  padding-top: var(--space-3);
+  border-left: none;
+  border-top: 1px solid var(--c-border);
+}
+
+/* 竖向进度条在最右，头部两段文字在 236px 里会互相挤：
+   标题不缩、结论可截断、进度占剩下的宽度 */
+.insight.is-column .insight-head {
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+/* 216px 的侧栏里，「内容概览 + 2 / 4 步已完成 + 进度条」三样放不进一行：
+   结论字被裁成半个。这条结论本来就写在下面两个环的 caption 里（完善度 2/4 步），
+   侧栏这一版只留标题 + 进度条，头部不再复述一遍。 */
+.insight.is-column .insight-headline {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

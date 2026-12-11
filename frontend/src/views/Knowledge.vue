@@ -647,12 +647,17 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 
-/* 桌面档：详情栏只是一层直通的壳，不能改变栅格列的行为 */
+/* 桌面档：详情栏只是一层直通的壳，不能改变栅格列的行为。
+   2026-12-11：这一列同时是容器 —— 详情页要按**自己的宽度**（而不是视口）决定
+   「总体概览」放右侧一栏还是回到正文上方：960–999 列表是浮层、详情很宽，
+   1000–1279 列表归位后详情只有 449 宽，同一段视口媒体查询分不开这两件事。 */
 .detail-col {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  container-type: inline-size;
+  container-name: detailcol;
 }
 
 /* 手机档专用件在桌面不占位 */

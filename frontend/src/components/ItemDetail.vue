@@ -513,151 +513,169 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
-      <!-- key 绑 item.id 是必须的——InsightPanel 的折叠状态在 setup 里初始化，
-           组件复用的话「从待整理切到已整理」不会重新决定展开/收起。
-           进场只在第一次（`initial: false` 之后就是直接出现在终态）。 -->
-      <motion.div
-        :key="item.id"
-        class="detail-swap"
-        :initial="detailEntered ? false : { opacity: 0, y: 6 }"
-        :animate="{ opacity: 1, y: 0 }"
-        :transition="swapTransition"
-      >
-        <DetailHeader
-          :item="item"
-          :busy="busy"
-          :organizing="organizing"
-          :reocr-busy="reocrBusy"
-          :file-state="fileState"
-          :needs-read="needsRead"
-          :ocr-ready="ocrReady"
-          :can-import-exam="canImportExam"
-          :exam-blocked-by-read="examBlockedByRead"
-          :workspaces="workspaces"
-          @organize="organize"
-          @remove="remove"
-          @practice="practiceThis"
-          @reocr="reocr"
-          @install-ocr="openSettings('downloads')"
-          @import-exam="openExamReview"
-          @move="onWorkspaceChange"
-          @title-saved="emit('refresh', item.id)"
-        />
-
-        <InsightPanel
-          class="detail-insight"
-          :headline="`${doneCount} / ${steps.length} 步已完成`"
-          :percent="percent"
-          :default-collapsed="item.status === 'ready'"
+      <div class="detail-main">
+        <!-- key 绑 item.id 是必须的：换一条内容时页头那一层要重新进场。
+             概览已经挪到右侧一栏（见下面），这一层只剩页头，所以不再带折叠状态。 -->
+        <motion.div
+          :key="item.id"
+          class="detail-head"
+          :initial="detailEntered ? false : { opacity: 0, y: 6 }"
+          :animate="{ opacity: 1, y: 0 }"
+          :transition="swapTransition"
         >
-        <div class="stat-grid">
-          <StatTile
-            label="原文"
-            :value="textLength.toLocaleString()"
-            unit="字"
-            :hint="rawUnit.count ? `${rawUnit.count} ${rawUnit.unit}` : '还没有正文'"
-            icon="doc"
+          <DetailHeader
+            :item="item"
+            :busy="busy"
+            :organizing="organizing"
+            :reocr-busy="reocrBusy"
+            :file-state="fileState"
+            :needs-read="needsRead"
+            :ocr-ready="ocrReady"
+            :can-import-exam="canImportExam"
+            :exam-blocked-by-read="examBlockedByRead"
+            :workspaces="workspaces"
+            @organize="organize"
+            @remove="remove"
+            @practice="practiceThis"
+            @reocr="reocr"
+            @install-ocr="openSettings('downloads')"
+            @import-exam="openExamReview"
+            @move="onWorkspaceChange"
+            @title-saved="emit('refresh', item.id)"
           />
-          <StatTile
-            label="要点"
-            :value="points.length"
-            unit="条"
-            :hint="points.length ? '整理产出' : '整理后生成'"
-            icon="summary"
-          />
-          <StatTile
-            label="笔记"
-            :value="noteLength.toLocaleString()"
-            unit="字"
-            :hint="item.note_edited ? '你手改过' : noteLength ? '由整理生成' : '还没写'"
-            icon="note"
-            :tone="item.note_edited ? 'warning' : 'neutral'"
-          />
-          <StatTile
-            label="状态"
-            :value="isPending ? '待整理' : '已整理'"
-            :hint="fullTime(item.updated_at || item.created_at)"
-            icon="clock"
-            :tone="item.status === 'failed' ? 'danger' : 'neutral'"
-          />
-        </div>
+        </motion.div>
 
-        <DocMinimap :text="item.raw_content || ''" />
+        <p v-if="item.truncated" class="truncated-note">
+          原文超过 5 万字，整理时只读开头 4 万字和结尾 1 万字；原文完整保留，不受影响。
+        </p>
 
-        <!-- 完善度：环给一个总量，清单给下一步。清单比环更能指导行动，所以两个都要 -->
-        <template #side>
-          <!-- 两个环回答两个问题：整理到哪一步了 / 现在到底会不会。
-               混成一个环会让「整理完了」看起来像「学会了」 -->
-          <div class="side-rings">
-            <div class="side-ring">
-              <ProgressRing
-                :percent="percent"
-                :center-label="`${doneCount}/${steps.length}`"
-                :size="56"
-                :caption="`${doneCount} / ${steps.length} 步已完成`"
-              />
-              <p class="side-title">完善度</p>
-              <p class="side-hint">{{ doneCount }}/{{ steps.length }} 步</p>
-            </div>
+        <Tabs v-model="tab" :tabs="tabsMeta" class="detail-tabs" />
 
-            <div v-if="mastery" class="side-ring">
-              <ProgressRing
-                :percent="masteryPercent"
-                :center-label="masteryCenter"
-                :size="56"
-                :tone="masteryTone"
-                :caption="`掌握度 ${masteryCenter}`"
-              />
-              <p class="side-title">掌握度</p>
-              <p class="side-hint">{{ masteryHint }}</p>
-            </div>
+        <div class="detail-body">
+          <SummaryPane v-show="tab === 'summary'" :item="item" />
+
+          <div v-show="tab === 'note'" class="pane pane-note">
+            <NoteEditor :key="item.id" :item-id="item.id" :note="item.structured_note || ''" @saved="onNoteSaved" />
           </div>
 
-          <p class="side-desc">
-            {{ mastery ? masteryNote : (percent === 100 ? '这一步都做完了，接下来去练习或复习。' : '按顺序补齐，整理出的笔记才真正能用。') }}
-          </p>
+          <!-- T9.10：原文按原件格式分派（PDF 页图、Word 版式、PPT 大纲、图片对照）；
+               active 传下去，页签没打开时不发任何取页请求 -->
+          <RawPane v-show="tab === 'raw'" :item="item" :focus="focus" :active="tab === 'raw'" />
 
-          <CompletenessList :steps="steps" :busy="busy" @action="onStepAction" />
-        </template>
-      </InsightPanel>
-      </motion.div>
-
-      <p v-if="item.truncated" class="truncated-note">
-        原文超过 5 万字，整理时只读开头 4 万字和结尾 1 万字；原文完整保留，不受影响。
-      </p>
-
-      <Tabs v-model="tab" :tabs="tabsMeta" class="detail-tabs" />
-
-      <div class="detail-body">
-        <SummaryPane v-show="tab === 'summary'" :item="item" />
-
-        <div v-show="tab === 'note'" class="pane pane-note">
-          <NoteEditor :key="item.id" :item-id="item.id" :note="item.structured_note || ''" @saved="onNoteSaved" />
+          <!-- 导图按笔记的标题层级画：笔记改了，updated_at 变，图就重新取。
+               独立页签给它整块高度（2026-12-04 从折叠块改回来）。 -->
+          <MindmapPane
+            v-if="tab === 'mindmap'"
+            :item-id="item.id"
+            :updated-at="item.updated_at || ''"
+            :theme="theme"
+            :mode="resolvedMode"
+            @organize="organize"
+          />
         </div>
-
-        <!-- T9.10：原文按原件格式分派（PDF 页图、Word 版式、PPT 大纲、图片对照）；
-             active 传下去，页签没打开时不发任何取页请求 -->
-        <RawPane v-show="tab === 'raw'" :item="item" :focus="focus" :active="tab === 'raw'" />
-
-        <!-- 导图按笔记的标题层级画：笔记改了，updated_at 变，图就重新取。
-             独立页签给它整块高度（2026-12-04 从折叠块改回来）。 -->
-        <MindmapPane
-          v-if="tab === 'mindmap'"
-          :item-id="item.id"
-          :updated-at="item.updated_at || ''"
-          :theme="theme"
-          :mode="resolvedMode"
-          @organize="organize"
-        />
       </div>
+
+      <!-- 总体概览（2026-12-11 从「压在正文上方的一片」改成单独一栏）。
+           原因：它默认展开时会把页签下面的正文挤到 0 高，用户点「原文 / 笔记 / 导图」
+           看起来像打不开。现在正文只跟页签抢高度，这一栏自己滚。
+           宽窗（≥1280）在右侧成列，窄窗回到上方、限高 44vh。 -->
+      <aside class="detail-side" aria-label="总体概览">
+        <InsightPanel
+          class="detail-insight"
+          column
+          :headline="`${doneCount} / ${steps.length} 步已完成`"
+          :percent="percent"
+        >
+          <div class="stat-grid">
+            <StatTile
+              compact
+              label="原文"
+              :value="textLength.toLocaleString()"
+              unit="字"
+              :hint="rawUnit.count ? `${rawUnit.count} ${rawUnit.unit}` : '还没有正文'"
+              icon="doc"
+            />
+            <StatTile
+              compact
+              label="要点"
+              :value="points.length"
+              unit="条"
+              :hint="points.length ? '整理产出' : '整理后生成'"
+              icon="summary"
+            />
+            <StatTile
+              compact
+              label="笔记"
+              :value="noteLength.toLocaleString()"
+              unit="字"
+              :hint="item.note_edited ? '你手改过' : noteLength ? '由整理生成' : '还没写'"
+              icon="note"
+              :tone="item.note_edited ? 'warning' : 'neutral'"
+            />
+            <StatTile
+              compact
+              label="状态"
+              :value="isPending ? '待整理' : '已整理'"
+              :hint="fullTime(item.updated_at || item.created_at)"
+              icon="clock"
+              :tone="item.status === 'failed' ? 'danger' : 'neutral'"
+            />
+          </div>
+
+          <DocMinimap :text="item.raw_content || ''" />
+
+          <!-- 完善度：环给一个总量，清单给下一步。清单比环更能指导行动，所以两个都要 -->
+          <template #side>
+            <!-- 两个环回答两个问题：整理到哪一步了 / 现在到底会不会。
+                 混成一个环会让「整理完了」看起来像「学会了」 -->
+            <div class="side-rings">
+              <div class="side-ring">
+                <ProgressRing
+                  :percent="percent"
+                  :center-label="`${doneCount}/${steps.length}`"
+                  :size="56"
+                  :caption="`${doneCount} / ${steps.length} 步已完成`"
+                />
+                <p class="side-title">完善度</p>
+                <p class="side-hint">{{ doneCount }}/{{ steps.length }} 步</p>
+              </div>
+
+              <div v-if="mastery" class="side-ring">
+                <ProgressRing
+                  :percent="masteryPercent"
+                  :center-label="masteryCenter"
+                  :size="56"
+                  :tone="masteryTone"
+                  :caption="`掌握度 ${masteryCenter}`"
+                />
+                <p class="side-title">掌握度</p>
+                <p class="side-hint">{{ masteryHint }}</p>
+              </div>
+            </div>
+
+            <p class="side-desc">
+              {{ mastery ? masteryNote : (percent === 100 ? '这一步都做完了，接下来去练习或复习。' : '按顺序补齐，整理出的笔记才真正能用。') }}
+            </p>
+
+            <CompletenessList :steps="steps" :busy="busy" @action="onStepAction" />
+          </template>
+        </InsightPanel>
+      </aside>
     </template>
   </section>
 </template>
 
 <style scoped>
 .detail {
-  display: flex;
-  flex-direction: column;
+  /* 2026-12-11：从「一列往下堆（页头 → 概览 → 页签 → 正文）」改成两栏网格。
+     原来概览是 flex:none，展开时把 `.detail-body`（flex:1）挤到 0 高 ——
+     页签点得开、内容看不见。现在正文那一栏自己分配高度，概览在另一栏里滚。
+     单栏（<1280）时概览回到上方，但限高 44vh，正文永远有地方。 */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* 概览那一行最多 44%（不是「占满内容高度」）：它的上限按容器算，
+     按视口算（44vh）在 960×640 这种窗口里会留出 15px 给正文 —— 就是这次要修的那个毛病。 */
+  grid-template-rows: minmax(0, 44%) minmax(0, 1fr);
   min-height: 0;
   height: 100%;
   /* 2026-12-04：左右从 32px 加到 40px。详情区是整个应用里最长的阅读面板，
@@ -676,13 +694,62 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 页头 + 概览这一块是换内容时进场的那一层：不参与伸缩，高度按内容走 */
-.detail-swap {
+/* 单栏：概览在上（与改版前同一个阅读顺序），正文在下 */
+.detail-main {
+  grid-row: 2;
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.detail-side {
+  grid-row: 1;
+  grid-column: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  margin-bottom: var(--space-3);
+}
+
+/* 宽窗：概览成右侧一栏，正文不再被它挤。
+   判据是**这一列自己的宽度**（`.detail-col` 是容器，见 Knowledge.vue），不是视口：
+   960–999 时列表是浮层、详情有 868 宽，够两栏；1000–1279 列表归位后详情只剩
+   449 宽，两栏会把正文压到 209。用媒体查询这两段只能取一个，容器查询才分得开。 */
+@container detailcol (min-width: 620px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr) 216px;
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: var(--space-6);
+  }
+
+  .detail-main {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .detail-side {
+    grid-row: 1;
+    grid-column: 2;
+    margin-bottom: 0;
+    padding-bottom: var(--space-6);
+  }
+}
+
+/* 页头这一块是换内容时进场的那一层：不参与伸缩，高度按内容走 */
+.detail-head {
   flex: none;
 }
 
+/* 加载态与空态只有一个孩子：让它跨满两行，否则按第一行（auto）的高度贴顶 */
+.detail-state,
+.detail-loading {
+  grid-row: 1 / -1;
+  grid-column: 1 / -1;
+}
+
 .detail-state {
-  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -692,7 +759,6 @@ onBeforeUnmount(() => {
 }
 
 .detail-loading {
-  flex: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -740,16 +806,17 @@ onBeforeUnmount(() => {
   }
 }
 
+/* 右侧一栏里的概览：外边距交给 `.detail-side`，这里只负责「铺满这一列」 */
 .detail-insight {
-  margin-top: var(--space-4);
+  width: 100%;
 }
 
-/* 四个指标块：默认 2×2，宽屏幕（≥720 的内容区）自动排成一行。
-   原来写 150px 时，默认宽度下会排成 3+1——第四块单独占一行，比两行两列更散 */
+/* 四个指标块：紧凑版在 216px 的侧栏里排一列（两列会把「1,240 字」折成两行）；
+   手机上侧栏回到正文上方、占满整屏宽，这时候两列才省高度。 */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
 }
 
 /* 侧栏顶部：环 + 一句结论 */
@@ -828,11 +895,13 @@ onBeforeUnmount(() => {
    会把正文压到 310px，中文一行不到 20 字。上下同理收一档，顶部返回条已经给了视觉留白。 */
 @media (max-width: 899px) {
   .detail {
+    /* 手机上概览最多占三分之一屏：正文（页签里的东西）才是这一屏的主角 */
+    grid-template-rows: minmax(0, 34%) minmax(0, 1fr);
     padding: var(--space-3) var(--space-3) 0;
   }
 
-  /* 四个指标块排 2×2：auto-fit + 180px 的最小宽度在 390 宽下会掉成 1 列，
-     一屏只能看见「原文」一块，剩下的要滚两屏 */
+  /* 四个指标块排 2×2：侧栏在手机上回到正文上方、占满屏宽，
+     一列竖排太占高度（2×2 省一半） */
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
