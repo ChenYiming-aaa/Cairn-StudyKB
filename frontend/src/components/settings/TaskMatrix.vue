@@ -124,29 +124,43 @@ function changeProvider(agent, pid) {
 
 <style scoped>
 .matrix {
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-md);
-  background: var(--c-bg-1);
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  position: relative;
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-panel);
+  padding: 4px 12px 10px;
+  box-shadow: var(--tac-shadow-panel);
+}
+
+.matrix::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 38px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--tac-accent), transparent);
 }
 
 .mhead,
 .mrow {
   display: grid;
-  grid-template-columns: 132px 150px 1fr 150px;
+  grid-template-columns: 132px 150px minmax(0, 1fr) 150px;
   gap: var(--space-2);
   align-items: center;
 }
 
 .mhead {
-  padding: var(--space-1) var(--space-1);
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
-  border-bottom: 1px solid var(--c-border);
+  padding: 8px 4px 6px;
+  font-family: var(--tac-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--tac-text-3);
+  border-bottom: 1px solid var(--tac-line);
 }
 
 .mrow {
-  padding: var(--space-2) var(--space-1);
+  padding: 9px 4px;
   border-bottom: 1px dashed var(--c-border);
 }
 
@@ -157,22 +171,36 @@ function changeProvider(agent, pid) {
 .c-task {
   display: flex;
   flex-direction: column;
+  gap: 1px;
   font-size: var(--fs-sm);
+  min-width: 0;
+}
+
+.c-task b {
+  font-weight: 700;
+  color: var(--tac-text);
 }
 
 .c-task small {
-  color: var(--c-text-3);
+  color: var(--tac-text-3);
   font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.mrow .input {
+  min-width: 0;
+  width: 100%;
 }
 
 .mono {
-  font-family: var(--font-mono);
+  font-family: var(--tac-mono);
 }
 
 .seg {
   display: inline-flex;
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-inset);
   overflow: hidden;
 }
 
@@ -182,25 +210,67 @@ function changeProvider(agent, pid) {
 
 .seg-btn {
   flex: 1;
-  padding: 3px 0;
+  padding: 5px 0;
   border: none;
-  background: var(--c-bg-1);
-  color: var(--c-text-2);
+  background: transparent;
+  color: var(--tac-text-2);
   font-size: var(--fs-xs);
   cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.seg-btn:hover:not(:disabled) {
+  color: var(--tac-text);
 }
 
 .seg-btn + .seg-btn {
-  border-left: 1px solid var(--c-border);
+  border-left: 1px solid var(--tac-line);
 }
 
 .seg-btn.on {
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
-  font-weight: 600;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-primary) 28%, transparent),
+    color-mix(in srgb, var(--c-primary) 12%, transparent)
+  );
+  color: var(--tac-text);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--tac-accent-line);
+}
+
+.seg-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tac-accent);
 }
 
 .seg-btn:disabled {
   cursor: not-allowed;
+}
+
+/* 手机档：四列表格在 390 宽下放不下，改成「任务占一行、两个下拉并排、强度占一行」 */
+@media (max-width: 699px) {
+  .mhead {
+    display: none;
+  }
+
+  .mrow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px 2px;
+  }
+
+  .mrow .c-task {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .mrow .seg {
+    grid-column: 1 / -1;
+  }
 }
 </style>

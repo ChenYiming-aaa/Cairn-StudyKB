@@ -1,14 +1,14 @@
 <script setup>
 /**
- * 「关于」tab（M6 T6.8 + T8.5 接线）。
+ * 「关于与更新」tab（M6 T6.8 + T8.5 接线）。
  *
  * 版本号取 `GET /api/version`（不是前端 package.json）：关于页要回答的是
  * 「**这个二进制**是哪一版」，前端版本只说明「界面代码是哪一版」，两者打包后可能不一致。
  * 拿不到就显示 `—`，绝不写死一个数字充数。
  *
- * 「检查更新」的实现在主进程（`desktop/updater.js`），这里只管状态机与文案；
- * 状态挂在 `useUpdater` 的模块级单例上 —— 切 tab / 关窗口不会把 170 MB 的下载弄丢。
- * 浏览器里跑（vite dev、静态演示页）没有 `window.cairn`，按钮禁用并写明原因。
+ * 2026-12-16 改版：按参考图的控制台版式拆成「身份卡 + 左列构建/配置/备份 + 右列版本状态/链接」。
+ * 更新本身收进独立的 `UpdateDialog`（点「检查与更新」打开，Esc/点遮罩都能关），
+ * 下载与进度仍挂在 `useUpdater` 的模块级单例上 —— 关掉弹窗、切页签、关设置都不会断。
  */
 import { computed, onMounted, ref } from 'vue'
 
@@ -16,16 +16,15 @@ import { api } from '../../api/client'
 import { useSettings } from '../../composables/useSettings'
 import { useUpdater } from '../../composables/useUpdater'
 import { fileSize, shortTime } from '../../utils/format'
+import UpdateDialog from './UpdateDialog.vue'
 
 const info = ref(null)
 const loading = ref(true)
 const { settings, load: loadSettings } = useSettings()
 
-const {
-  state, result, progress, error, verify, current, latest, notes,
-  isPatch, fullSize,
-  fmtBytes, restore, check, download, cancel, install, openManual,
-} = useUpdater()
+const { state, latest, canUpdate, openManual, restore } = useUpdater()
+
+const updateOpen = ref(false)
 
 // 四个链接：仓库 / 演示 / 更新日志 / 反馈
 const LINKS = [
@@ -52,6 +51,15 @@ const builtAt = computed(() => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 })
 
+const platform = computed(() => (canUpdate ? '桌面版' : '浏览器'))
+
+/** 身份卡右上角那排指标：只说看得懂的状态，不把内部枚举露出来 */
+const status = computed(() => {
+  if (state.value === 'error') return { tone: 'warn', text: '检查失败' }
+  if (state.value === 'downloading') return { tone: 'ok', text: '正在下载' }
+  return { tone: 'ok', text: '正常' }
+})
+
 onMounted(async () => {
   // 配置来源要能看见（S-3）：光有开关没人检查，等于没修
   loadSettings()
@@ -64,7 +72,7 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-  // 上次下好的包还在不在：有就直接显示「打开安装程序」，不必先联网检查一次。
+  // 上次下好的包还在不在：有就恢复「已准备好安装」，不必先联网检查一次。
   // 这一句是「重启后又要重新下载」的修复点 —— 状态记在主进程的持久记录里，与窗口无关。
   await restore()
 })
@@ -147,203 +155,174 @@ const cfgState = computed(() => {
   return { tone: 'ok', text: c.strict ? '只读数据目录（严格模式）' : '只读数据目录' }
 })
 
-function checkUpdate() {
-  // 没打包（源码跑 electron .）时主进程会直接回 DEV，这里不必自己判断一次
-  check()
+/** 打开更新弹窗：第一次进来（idle）由弹窗自己发起检查 */
+function openUpdate() {
+  updateOpen.value = true
 }
 
-/** 主按钮随状态走：同一时刻只有一个"下一步"，不摆一排按钮让人猜 */
-const primary = computed(() => {
-  switch (state.value) {
-    case 'checking':
-      return { label: '正在检查…', action: checkUpdate, disabled: true }
-    case 'available':
-      // 有更新包就直说「只含变化的文件」：否则用户看见 25 MB 会怀疑是不是下漏了
-      return {
-        label: `${isPatch.value ? '下载更新包' : '下载'} ${fmtBytes(result.value?.size)}`,
-        action: download,
-        disabled: false,
-      }
-    case 'downloading':
-      return { label: '取消下载', action: cancel, disabled: false }
-    case 'ready':
-      return { label: '打开安装程序', action: install, disabled: false }
-    case 'latest':
-      return { label: '重新检查', action: checkUpdate, disabled: false }
-    case 'error':
-      // 已经拿到版本信息了（下载阶段出错）→ 重试下载；否则重试检查
-      return { label: '重试', action: result.value ? download : checkUpdate, disabled: false }
-    case 'unavailable':
-      return { label: '检查更新', action: () => {}, disabled: true }
-    default:
-      return { label: '检查更新', action: checkUpdate, disabled: false }
-  }
-})
-
-const hint = computed(() => {
-  switch (state.value) {
-    case 'checking':
-      return '正在连 GitHub…'
-    case 'latest':
-      return '已是最新版本'
-    case 'available':
-      return isPatch.value
-        ? `${latest.value} 可用（当前 ${current.value}）· 更新包只含变化的文件，完整包 ${fmtBytes(fullSize.value)}`
-        : `${latest.value} 可用（当前 ${current.value}）`
-    case 'downloading':
-      return `${progress.value.pct || 0}%（${fmtBytes(progress.value.got)} / ${fmtBytes(progress.value.total)}）`
-    case 'ready':
-      return '已下载完成，可以安装了'
-    case 'error':
-      return ''
-    case 'unavailable':
-      return '桌面版才能检查更新；浏览器里（含在线演示）没有更新器'
-    default:
-      return '看看 GitHub 上有没有新版本'
-  }
-})
+/** 「更新说明」直接去 Release 页看完整说明（弹窗里只带前 20 行摘要） */
+function openNotes() {
+  openManual()
+}
 </script>
 
 <template>
   <div class="about">
-    <header class="hdr">
-      <img class="mark" src="/logo.svg" alt="" width="44" height="44" />
-      <div class="hdr-text">
-        <h4 class="name">
-          Cairn
-          <span class="ver">v{{ loading ? '…' : version }}</span>
-        </h4>
-        <p class="tagline">
-          把看过的网页、视频、文章收进本地知识库，让模型整理成可检索、可复习的知识资产。
-        </p>
+    <!-- 身份卡：参考图顶部那块「系统身份」 -->
+    <header class="id-card tac-panel">
+      <div class="id-main">
+        <span class="id-tile" aria-hidden="true">
+          <img src="/logo.svg" alt="" width="34" height="34" />
+        </span>
+        <div class="id-text">
+          <p class="tac-eyebrow">CAIRN <i>//</i> SYSTEM IDENTITY</p>
+          <h4 class="name">
+            Cairn
+            <span class="ver">v{{ loading ? '…' : version }}</span>
+          </h4>
+          <p class="tagline">
+            把看过的网页、视频、文章收进本地知识库，让模型整理成可检索、可复习的知识资产。
+          </p>
+        </div>
       </div>
+      <dl class="metrics">
+        <div class="metric">
+          <dt>当前构建</dt>
+          <dd class="mono">v{{ loading ? '…' : version }}</dd>
+        </div>
+        <div class="metric">
+          <dt>运行平台</dt>
+          <dd>{{ platform }}</dd>
+        </div>
+        <div class="metric">
+          <dt>运行状态</dt>
+          <dd :class="status.tone">
+            <i class="dot" aria-hidden="true"></i>{{ status.text }}
+          </dd>
+        </div>
+      </dl>
     </header>
 
-    <section class="block">
-      <h5 class="block-title">构建信息</h5>
-      <dl class="facts">
-        <div class="fact">
-          <dt>提交</dt>
-          <dd>{{ commit || (isDemo ? '在线演示，不含构建信息' : '源码运行，没有提交号') }}</dd>
-        </div>
-        <div class="fact">
-          <dt>构建时间</dt>
-          <dd>{{ builtAt || (isDemo ? '在线演示，不含构建信息' : '源码运行，没有构建时间') }}</dd>
-        </div>
-      </dl>
-      <div class="update">
-        <div class="update-row">
-          <button
-            class="btn btn-sm"
-            type="button"
-            :disabled="primary.disabled"
-            @click="primary.action"
-          >
-            {{ primary.label }}
-          </button>
-          <span class="update-note" :class="{ ok: state === 'latest', warn: state === 'error' }">
-            {{ hint }}
-          </span>
-        </div>
+    <div class="cols">
+      <div class="col">
+        <section class="tac-panel panel">
+          <header class="panel-head">
+            <h5 class="block-title">PROJECT <i>//</i> 构建与配置</h5>
+            <span class="panel-code">NODE 01</span>
+          </header>
+          <dl class="facts">
+            <div class="fact">
+              <dt>提交</dt>
+              <dd>{{ commit || (isDemo ? '在线演示，不含构建信息' : '源码运行，没有提交号') }}</dd>
+            </div>
+            <div class="fact">
+              <dt>构建时间</dt>
+              <dd>{{ builtAt || (isDemo ? '在线演示，不含构建信息' : '源码运行，没有构建时间') }}</dd>
+            </div>
+            <div class="fact">
+              <dt>配置文件</dt>
+              <dd class="path">
+                <template v-for="(seg, i) in pathParts(cfg?.env_file)" :key="i">{{ seg }}<wbr /></template>
+              </dd>
+            </div>
+            <div class="fact">
+              <dt>有没有从老地方拿过配置</dt>
+              <dd>
+                <span class="src" :class="cfgState.tone">
+                  <template v-for="(seg, i) in pathParts(cfgState.text)" :key="i">{{ seg }}<wbr /></template>
+                </span>
+              </dd>
+            </div>
+          </dl>
+          <p v-if="cfg?.hint" class="panel-note">
+            <template v-for="(seg, i) in pathParts(cfg.hint)" :key="i">{{ seg }}<wbr /></template>
+          </p>
+        </section>
 
-        <div
-          v-if="state === 'downloading'"
-          class="progress-bar"
-          role="progressbar"
-          :aria-valuenow="progress.pct || 0"
-          aria-valuemin="0"
-          aria-valuemax="100"
-        >
-          <span class="bar-fill" :style="{ '--p': (progress.pct || 0) / 100 }"></span>
-        </div>
-
-        <!-- 更新说明只给前 20 行，多的自己滚动：设置窗口只有 620px 高 -->
-        <p v-if="state === 'available' && notes" class="notes">{{ notes }}</p>
-
-        <p v-if="state === 'error'" class="err">
-          <span>{{ error?.message }}</span>
-          <a class="manual" href="#" @click.prevent="openManual">手动下载安装包</a>
-        </p>
-
-        <p v-if="state === 'ready'" class="update-note">
-          已下载{{ isPatch ? '更新包' : '安装包' }} {{ fmtBytes(progress.got) }}，
-          {{ verify === 'sha256' ? '校验值一致' : '这个版本没附 .sha256，只比对了大小' }}。
-        </p>
-        <p v-if="state === 'ready'" class="update-note warn">
-          应用没有代码签名，安装时 Windows 可能提示「已保护你的电脑」，选「更多信息 → 仍要运行」。
-          安装前会先关掉当前窗口，不会动 `%APPDATA%\Cairn` 里的内容。
-        </p>
-      </div>
-    </section>
-
-    <section class="block">
-      <h5 class="block-title">配置来源</h5>
-      <dl class="facts">
-        <div class="fact">
-          <dt>配置文件</dt>
-          <dd class="path">
-            <template v-for="(seg, i) in pathParts(cfg?.env_file)" :key="i">{{ seg }}<wbr /></template>
-          </dd>
-        </div>
-        <div class="fact">
-          <dt>有没有从老地方拿过配置</dt>
-          <dd>
-            <span class="src" :class="cfgState.tone">
-              <template v-for="(seg, i) in pathParts(cfgState.text)" :key="i">{{ seg }}<wbr /></template>
+        <section class="tac-panel panel">
+          <header class="panel-head">
+            <h5 class="block-title">BACKUP <i>//</i> 数据备份</h5>
+          </header>
+          <dl class="facts">
+            <div class="fact">
+              <dt>上次备份</dt>
+              <dd>{{ lastBackup }}</dd>
+            </div>
+            <div class="fact">
+              <dt>备份位置</dt>
+              <dd class="path">
+                <template v-for="(seg, i) in pathParts(backupDir)" :key="i">{{ seg }}<wbr /></template>
+              </dd>
+            </div>
+          </dl>
+          <div class="backup-row">
+            <button class="btn btn-sm" type="button" :disabled="backing" @click="runBackup">
+              {{ backing ? '正在备份…' : '立即备份' }}
+            </button>
+            <span class="note" :class="{ ok: backupTone === 'ok', warn: backupTone === 'warn' }">
+              {{ backupNote }}
             </span>
-          </dd>
-        </div>
-      </dl>
-      <p v-if="cfg?.hint" class="update-note">
-        <template v-for="(seg, i) in pathParts(cfg.hint)" :key="i">{{ seg }}<wbr /></template>
-      </p>
-    </section>
-
-    <section class="block">
-      <h5 class="block-title">备份</h5>
-      <dl class="facts">
-        <div class="fact">
-          <dt>上次备份</dt>
-          <dd>{{ lastBackup }}</dd>
-        </div>
-        <div class="fact">
-          <dt>备份位置</dt>
-          <dd class="path">
-            <template v-for="(seg, i) in pathParts(backupDir)" :key="i">{{ seg }}<wbr /></template>
-          </dd>
-        </div>
-      </dl>
-      <div class="update-row">
-        <button class="btn btn-sm" type="button" :disabled="backing" @click="runBackup">
-          {{ backing ? '正在备份…' : '立即备份' }}
-        </button>
-        <span class="update-note" :class="{ ok: backupTone === 'ok', warn: backupTone === 'warn' }">
-          {{ backupNote }}
-        </span>
+          </div>
+          <p class="panel-note">每天自动备一次，保留最近 7 份。备份文件用任何 SQLite 工具都能打开。</p>
+        </section>
       </div>
-      <p class="update-note">每天自动备一次，保留最近 7 份。备份文件用任何 SQLite 工具都能打开。</p>
-    </section>
 
-    <section class="block">
-      <h5 class="block-title">链接</h5>
-      <div class="links">
-        <a
-          v-for="link in LINKS"
-          :key="link.href"
-          class="link"
-          :href="link.href"
-          target="_blank"
-          rel="noreferrer"
-        >
-          {{ link.label }}
-          <span class="arrow" aria-hidden="true">↗</span>
-        </a>
+      <div class="col">
+        <section class="tac-panel panel release">
+          <header class="panel-head">
+            <h5 class="block-title">RELEASE <i>//</i> 版本状态</h5>
+            <span class="live"><i class="dot" aria-hidden="true"></i>本机</span>
+          </header>
+          <p class="big-ver">v{{ loading ? '…' : version }}</p>
+          <p class="rel-sub">本地知识库 · 模型与复习</p>
+
+          <div class="kv">
+            <span class="kv-k">更新来源</span>
+            <span class="kv-v kv-red">GITHUB // RELEASES</span>
+          </div>
+          <div class="kv">
+            <span class="kv-k">隐私边界</span>
+            <span class="kv-v"><i class="dot red" aria-hidden="true"></i>内容只发给你配置的模型接口</span>
+          </div>
+
+          <p v-if="state === 'available'" class="found">发现 v{{ latest }}</p>
+
+          <div class="rel-actions">
+            <button class="btn btn-primary rel-btn" type="button" @click="openNotes">
+              更新说明
+            </button>
+            <button class="btn rel-btn rel-check" type="button" @click="openUpdate">
+              检查与更新
+            </button>
+          </div>
+        </section>
+
+        <section class="tac-panel panel">
+          <header class="panel-head">
+            <h5 class="block-title">LINKS <i>//</i> 相关链接</h5>
+          </header>
+          <div class="links">
+            <a
+              v-for="link in LINKS"
+              :key="link.href"
+              class="link"
+              :href="link.href"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <span>{{ link.label }}</span>
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </section>
+
+        <p class="privacy">
+          数据目录 <code>%APPDATA%\Cairn</code>：卸载不会删里面的内容。
+        </p>
       </div>
-    </section>
+    </div>
 
-    <p class="privacy">
-      数据目录 <code>%APPDATA%\Cairn</code>：卸载不会删里面的内容。
-    </p>
+    <UpdateDialog v-model:open="updateOpen" />
   </div>
 </template>
 
@@ -351,215 +330,468 @@ const hint = computed(() => {
 .about {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 6px;
 }
 
-.hdr {
+/* ── 身份卡 ── */
+.id-card {
   display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 8px 14px;
 }
 
-.mark {
+.id-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.id-tile {
   flex: none;
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-sm);
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--tac-accent-line);
+  background: linear-gradient(180deg, var(--tac-panel-3), var(--tac-inset));
+  box-shadow:
+    inset 0 0 18px var(--tac-accent-soft-2),
+    0 0 18px var(--tac-accent-glow);
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
 }
 
-.hdr-text {
+.id-tile img {
+  display: block;
+  border-radius: 6px;
+}
+
+.id-text {
   min-width: 0;
 }
 
 .name {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 8px;
   margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: 600;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  color: var(--tac-text);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--c-primary) 18%, transparent);
 }
 
 .ver {
-  font-family: var(--font-mono);
-  font-size: var(--fs-sm);
-  color: var(--c-text-2);
+  font-family: var(--tac-mono);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--tac-accent-ink);
+  text-shadow: none;
 }
 
 .tagline {
-  margin: var(--space-1) 0 0;
-  font-size: var(--fs-sm);
-  color: var(--c-text-2);
-  line-height: var(--lh-body);
+  margin: 2px 0 0;
+  max-width: 480px;
+  font-size: var(--fs-xs);
+  color: var(--tac-text-2);
+  line-height: 1.55;
+}
+
+.metrics {
+  display: flex;
+  margin: 0;
+}
+
+.metric {
+  padding: 0 12px;
+  border-left: 1px solid var(--tac-line);
+}
+
+.metric dt {
+  font-family: var(--tac-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--tac-text-3);
+  white-space: nowrap;
+}
+
+.metric dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--tac-text);
+  white-space: nowrap;
+}
+
+.metric dd.mono {
+  font-family: var(--tac-mono);
+}
+
+.metric dd.ok {
+  color: var(--tac-green-ink);
+}
+
+.metric dd.warn {
+  color: var(--tac-warning-ink);
+}
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tac-green);
+  box-shadow: 0 0 8px var(--tac-green);
+}
+
+.dot.red {
+  background: var(--tac-accent);
+  box-shadow: 0 0 8px var(--tac-accent);
+}
+
+/* ── 双列 ── */
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 14px 9px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 0;
 }
 
 .block-title {
-  margin: 0 0 var(--space-2);
-  font-size: var(--fs-sm);
+  margin: 0;
+  font-family: var(--tac-mono);
+  font-size: 11px;
   font-weight: 600;
-  color: var(--c-text-2);
+  letter-spacing: 0.1em;
+  color: var(--tac-text-2);
 }
 
+.block-title i {
+  font-style: normal;
+  color: var(--tac-accent-ink);
+}
+
+.panel-code {
+  font-family: var(--tac-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--tac-text-3);
+}
+
+/* 键值行：左边标签、右边等宽值，标签列固定宽让上下对齐 */
 .facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+  display: flex;
+  flex-direction: column;
   margin: 0;
 }
 
 .fact {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
-  background: var(--c-bg-1);
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--c-border);
+}
+
+.fact:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
 }
 
 .fact dt {
   font-size: var(--fs-xs);
-  color: var(--c-text-3);
+  color: var(--tac-text-3);
+  line-height: 1.5;
 }
 
 .fact dd {
-  margin: 2px 0 0;
-  font-family: var(--font-mono);
+  margin: 0;
+  font-family: var(--tac-mono);
   font-size: var(--fs-xs);
-  color: var(--c-text-1);
-  /* 断点交给 <wbr>（见 pathParts）：这里只在单段本身超宽时兜底，
-     不再用 break-all —— 它会把 Desktop 拆成 Deskto/p */
+  color: var(--tac-text);
   overflow-wrap: anywhere;
   word-break: normal;
+  line-height: 1.5;
 }
 
-/* 路径行：行高松一点，折成两三行时可读 */
 .fact dd.path {
-  line-height: 1.5;
-}
-
-.update {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-
-.update-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* 进度条走 app.css 的 .progress-bar；`role="progressbar"` 与 aria-valuenow 留在模板上，
-   读屏念的百分比是 DOM 属性，与视觉用什么属性画无关 */
-
-/* 更新说明可能很长：限高 + 自己滚，别把窗口撑出滚动条 */
-.notes {
-  max-height: 76px;
-  margin: 0;
-  overflow-y: auto;
-  padding: var(--space-2);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
-  background: var(--c-bg-1);
-  color: var(--c-text-2);
-  font-size: var(--fs-xs);
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-
-.err {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px var(--space-2);
-  margin: 0;
-  color: var(--c-danger-ink);
-  font-size: var(--fs-xs);
-  line-height: 1.5;
-}
-
-.manual {
-  color: var(--c-primary-ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  line-height: 1.45;
 }
 
 .src {
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  color: var(--c-text-1);
-  /* 断点同 .fact dd：wbr 给路径，overflow-wrap 只兜单段超宽 */
+  color: var(--tac-text);
   overflow-wrap: anywhere;
   word-break: normal;
 }
 
 .src.ok {
-  color: var(--c-success-ink);
+  color: var(--tac-green-ink);
 }
 
 .src.bad {
-  color: var(--c-warning-ink);
+  color: var(--tac-warning-ink);
 }
 
-.update-note {
+.panel-note {
+  margin: 0;
   font-size: var(--fs-xs);
-  color: var(--c-text-3);
-  line-height: 1.45;
-  /* hint 里可能整条带路径：同样只允许在 wbr 处断，单词不腰斩 */
+  color: var(--tac-text-3);
+  line-height: 1.5;
   overflow-wrap: anywhere;
   word-break: normal;
 }
 
-.update-note.ok {
-  color: var(--c-success-ink);
+.backup-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 1px;
 }
 
-.update-note.warn {
-  color: var(--c-warning-ink);
+.note {
+  font-size: var(--fs-xs);
+  color: var(--tac-text-3);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
+.note.ok {
+  color: var(--tac-green-ink);
+}
+
+.note.warn {
+  color: var(--tac-warning-ink);
+}
+
+/* ── 右列：版本状态 ── */
+.big-ver {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--tac-accent-ink);
+  text-shadow: 0 0 26px color-mix(in srgb, var(--c-primary) 26%, transparent);
+}
+
+.rel-sub {
+  margin: 0 0 6px;
+  font-size: var(--fs-xs);
+  color: var(--tac-text-2);
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--tac-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--tac-green-ink);
+}
+
+.kv {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 10px;
+  border: 1px solid var(--tac-line);
+  background: var(--tac-bg);
+}
+
+.kv + .kv {
+  margin-top: 5px;
+}
+
+.kv-k {
+  font-family: var(--tac-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--tac-text-3);
+}
+
+.kv-v {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--tac-text);
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.kv-v .dot {
+  margin-top: 5px;
+}
+
+.kv-red {
+  font-family: var(--tac-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--tac-accent-ink);
+}
+
+.found {
+  margin: 10px 0 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--tac-green-ink);
+}
+
+.rel-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.rel-btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+}
+
+/* ── 链接 ── */
 .links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+  gap: 6px;
 }
 
 .link {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
-  background: var(--c-bg-1);
-  color: var(--c-text-1);
-  font-size: var(--fs-sm);
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--tac-line);
+  background: var(--tac-inset);
+  color: var(--tac-text);
+  font-size: var(--fs-xs);
   text-decoration: none;
-  transition: border-color var(--dur-fast), background var(--dur-fast);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .link:hover {
-  border-color: var(--c-primary-border);
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
+  border-color: var(--tac-accent-line);
+  background: var(--tac-accent-soft);
+  color: var(--tac-text);
+}
+
+.link:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tac-accent);
 }
 
 .arrow {
-  color: var(--c-text-3);
+  color: var(--tac-accent-ink);
 }
 
 .privacy {
   margin: 0;
-  padding-top: var(--space-2);
-  border-top: 1px dashed var(--c-border);
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
-  line-height: var(--lh-body);
+  padding-top: 0;
+  font-size: 11px;
+  color: var(--tac-text-3);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .privacy code {
   padding: 0 3px;
-  border-radius: 3px;
-  background: var(--c-bg-2);
-  font-family: var(--font-mono);
+  border-radius: 2px;
+  background: var(--tac-panel-3);
+  font-family: var(--tac-mono);
+  color: var(--tac-text-2);
+}
+
+@media (max-width: 899px) {
+  .id-card {
+    align-items: flex-start;
+    padding: 11px 12px;
+  }
+
+  .metrics {
+    width: 100%;
+    padding-top: 10px;
+    border-top: 1px solid var(--tac-line);
+  }
+
+  .metric {
+    flex: 1;
+    min-width: 0;
+    padding: 0 10px;
+  }
+
+  .metric:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel {
+    padding: 10px 12px 11px;
+  }
+
+  .col {
+    gap: 10px;
+  }
+
+  .fact {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .big-ver {
+    font-size: 26px;
+  }
 }
 </style>

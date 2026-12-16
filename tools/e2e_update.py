@@ -241,15 +241,21 @@ def open_about(page) -> None:
     page.click('button[aria-label="设置"]')
     page.wait_for_selector('dialog[open]', timeout=10000)
     page.click('[role="tab"]:has-text("关于")')
-    page.wait_for_selector('.update', timeout=10000)
+    page.wait_for_selector('.about', timeout=10000)
+
+
+def open_update(page) -> None:
+    """关于页点「检查与更新」：2026-12-16 起更新收进独立弹窗，首次打开会自动发起检查。"""
+    page.get_by_role('button', name='检查与更新').click()
+    page.wait_for_selector('.update-dialog[open]', timeout=10000)
 
 
 def update_text(page) -> str:
-    return (page.locator('.update .update-row .update-note').inner_text() or '').strip()
+    return (page.locator('.update-dialog .ud-hint').inner_text() or '').strip()
 
 
 def update_button(page):
-    return page.locator('.update .update-row button').first
+    return page.locator('.update-dialog .ud-primary')
 
 
 def wait_text(page, needle: str, timeout: float = 60) -> bool:
@@ -281,7 +287,7 @@ def wait_err(page, needle: str, timeout: float = 30) -> str:
     end = time.time() + timeout
     text = ''
     while time.time() < end:
-        loc = page.locator('.update .err')
+        loc = page.locator('.update-dialog .err')
         if loc.count():
             text = loc.inner_text().strip()
             if needle in text:
@@ -324,12 +330,12 @@ def scenario_offline(exe: Path) -> None:
         wait_cdp(cdp)
         pw, browser, page = attach(cdp)
         open_about(page)
-        check('关于页有「检查更新」按钮', update_button(page).is_visible())
-        update_button(page).click()
+        check('关于页有「检查与更新」按钮', page.get_by_role('button', name='检查与更新').is_visible())
+        open_update(page)
         text = wait_err(page, '连不上', timeout=30)
         check('断网时显示人话（不是红叉/英文错误码）',
               '连不上' in text and '检查网络' in text, text[:90])
-        check('同时给出手动下载入口', page.locator('.update .manual').count() == 1)
+        check('同时给出手动下载入口', page.locator('.update-dialog .manual').count() == 1)
         check('没有把异常码当正文丢给用户', 'ERR_' not in text and 'Error' not in text, text[:60])
         page.screenshot(path=str(shot('offline')))
         pw.stop()
@@ -351,7 +357,7 @@ def scenario_cancel(exe: Path, api: str, version: str) -> None:
         wait_cdp(cdp)
         pw, browser, page = attach(cdp)
         open_about(page)
-        update_button(page).click()
+        open_update(page)
         check(f'发现新版本 {version}', wait_text(page, f'{version} 可用', timeout=40), update_text(page))
         check('按钮变成下载', '下载' in update_button(page).inner_text(), update_button(page).inner_text())
 
@@ -394,12 +400,12 @@ def scenario_install(exe: Path, api: str, asset: Path, version: str) -> None:
         wait_cdp(cdp)
         pw, browser, page = attach(cdp)
         open_about(page)
-        update_button(page).click()
+        open_update(page)
         check('发现新版本', wait_text(page, f'{version} 可用', timeout=40), update_text(page))
         update_button(page).click()          # 下载
         ok = wait_text(page, '已下载完成', timeout=600)
         check('下载完成并校验通过', ok, update_text(page))
-        ready_text = page.locator('.update .update-note').all_inner_texts()
+        ready_text = page.locator('.update-dialog .update-note').all_inner_texts()
         check('明确写了校验方式', any('校验值一致' in t for t in ready_text), ' / '.join(ready_text)[:80])
         check('按钮变成「打开安装程序」', '安装程序' in update_button(page).inner_text(),
               update_button(page).inner_text())
@@ -465,7 +471,7 @@ def scenario_real(exe: Path, version: str) -> None:
         check('装机版有提交号（不再显示"源码运行"）',
               facts and '源码运行' not in facts[0], facts[0] if facts else '')
         check('装机版有构建时间', len(facts) > 1 and '源码运行' not in facts[1], facts[1] if len(facts) > 1 else '')
-        update_button(page).click()
+        open_update(page)
         ok = wait_text(page, '已是最新版本', timeout=45)
         check('真 API 判定为「已是最新」', ok, update_text(page))
         page.screenshot(path=str(shot('latest')))

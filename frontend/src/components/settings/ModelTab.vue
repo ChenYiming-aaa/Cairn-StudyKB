@@ -79,7 +79,7 @@ onMounted(() => load())
     <template v-else-if="settings">
       <section class="now" aria-label="当前生效的模型">
         <header class="now-head">
-          <span class="now-title">当前生效</span>
+          <span class="now-title">NOW <i>//</i> 当前生效</span>
         </header>
         <ul class="now-list">
           <li v-for="item in summary" :key="item.agent" class="now-item">
@@ -94,6 +94,7 @@ onMounted(() => load())
         </ul>
       </section>
 
+      <h4 class="section">PROVIDERS <i>//</i> 模型服务</h4>
       <div class="cards">
         <ProviderForm
           v-for="(pid, index) in providerIds"
@@ -107,7 +108,7 @@ onMounted(() => load())
         />
       </div>
 
-      <h4 class="section">每类任务用哪个模型</h4>
+      <h4 class="section">TASKS <i>//</i> 每类任务用哪个模型</h4>
       <TaskMatrix :tasks="tasks" :providers="providers" @change="onTaskChange" />
     </template>
   </div>
@@ -117,24 +118,28 @@ onMounted(() => load())
 .tab {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 14px;
 }
 
 .state {
   margin: var(--space-6) 0;
-  color: var(--c-text-3);
+  color: var(--tac-text-3);
   font-size: var(--fs-sm);
 }
 
 .state.bad {
-  color: var(--c-danger-ink);
+  color: var(--tac-accent-ink);
 }
 
 .now {
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border: 1px solid var(--c-primary-border);
-  border-radius: var(--radius-md);
-  background: var(--c-primary-soft);
+  padding: 12px 14px 13px;
+  border: 1px solid var(--tac-line);
+  border-left: 2px solid var(--tac-accent);
+  border-radius: 0;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--c-primary) 10%, transparent), transparent 42%),
+    var(--tac-panel);
+  box-shadow: var(--tac-shadow-panel);
 }
 
 /* 骨架沿用「当前生效」这张卡的底色与内边距：读到的配置本来就落在这个框里 */
@@ -158,13 +163,21 @@ onMounted(() => load())
   display: flex;
   align-items: baseline;
   gap: var(--space-3);
-  margin-bottom: var(--space-2);
+  margin-bottom: 8px;
 }
 
 .now-title {
-  font-size: var(--fs-sm);
+  font-family: var(--tac-mono);
+  font-size: 11px;
   font-weight: 600;
-  color: var(--c-primary-ink);
+  letter-spacing: 0.1em;
+  color: var(--tac-accent-ink);
+}
+
+.now-title i,
+.section i {
+  font-style: normal;
+  color: var(--tac-accent-ink);
 }
 
 /* 一条任务一行：任务名 / 服务·模型 / 思考强度。宽屏排两列，窄窗一列。 */
@@ -175,8 +188,9 @@ onMounted(() => load())
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 1px;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   overflow: hidden;
+  background: var(--tac-line);
 }
 
 .now-item {
@@ -184,14 +198,14 @@ onMounted(() => load())
   grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: var(--c-bg-1);
+  padding: 7px 10px;
+  background: var(--tac-panel-2);
   font-size: var(--fs-xs);
 }
 
 .now-agent {
-  font-weight: 600;
-  color: var(--c-text-1);
+  font-weight: 700;
+  color: var(--tac-text);
 }
 
 .now-model {
@@ -205,34 +219,37 @@ onMounted(() => load())
 }
 
 .now-provider {
-  color: var(--c-text-2);
+  color: var(--tac-text-2);
 }
 
 .now-sep {
-  color: var(--c-text-3);
+  color: var(--tac-accent);
 }
 
 .now-name {
-  color: var(--c-text-1);
-  font-family: var(--font-mono);
+  color: var(--tac-text);
+  font-family: var(--tac-mono);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .now-eff {
-  color: var(--c-text-3);
+  color: var(--tac-text-3);
   white-space: nowrap;
 }
 
 .cards {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 10px;
 }
 
 .section {
-  margin: var(--space-2) 0 0;
-  font-size: var(--fs-sm);
+  margin: 4px 0 -4px;
+  font-family: var(--tac-mono);
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--tac-text-2);
 }
 </style>

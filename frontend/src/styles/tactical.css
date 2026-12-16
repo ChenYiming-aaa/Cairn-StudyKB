@@ -1,0 +1,306 @@
+/* Cairn · 战术面板皮肤（设置窗口 / 更新弹窗）
+ *
+ * 作用域只有 `.tac` 一个类：设置对话框与更新对话框挂上它，内部沿用既有语义 token
+ * （--c-* / --radius-* / --focus-ring …）。
+ *
+ * 颜色**不写死**：全部从当前主题的 token（六套配色 × 浅色/深色）派生，所以设置与
+ * 更新界面跟着应用整体风格走 —— 纸石绿就是绿、暖墨就是暖墨，浅色模式也是浅色底。
+ * 学的是参考软件的「形状与信息层级」：切角面板、等宽大写小标签、横向选中条、
+ * 大版本号、步骤清单与红色高亮的那种控制台感，用当前主题的主色来当强调色。
+ *
+ * 颜色与派生值只在这个文件里定义，组件里一律引用 --tac-* 变量。
+ * 引入位置：main.js，放在 mobile.css 之后（要盖住它对表单控件的通用规则）。
+ */
+
+.tac {
+  /* ── 语义别名：指向当前主题 token，明暗与六套配色自动跟随 ── */
+  --tac-bg: var(--c-bg-0);
+  --tac-panel: var(--c-surface-1);
+  --tac-panel-2: var(--c-surface-2);
+  --tac-panel-3: var(--c-bg-2);
+  --tac-inset: var(--c-bg-0);
+  --tac-line: var(--c-border);
+  --tac-line-2: var(--c-line-strong);
+  --tac-text: var(--c-text-1);
+  --tac-text-2: var(--c-text-2);
+  --tac-text-3: var(--c-text-3);
+
+  /* 强调色 = 当前主题主色（原来是参考软件的绯红，这里换成用户选的那套配色） */
+  --tac-accent: var(--c-primary);
+  --tac-accent-hi: var(--c-primary-hover);
+  --tac-accent-ink: var(--c-primary-ink);
+  --tac-accent-soft: var(--c-primary-soft);
+  --tac-accent-line: var(--c-primary-border);
+  --tac-accent-glow: color-mix(in srgb, var(--c-primary) 30%, transparent);
+  --tac-accent-soft-2: color-mix(in srgb, var(--c-primary) 18%, transparent);
+  --tac-on-accent: var(--c-on-primary);
+
+  --tac-green: var(--c-success);
+  --tac-green-ink: var(--c-success-ink);
+  --tac-green-soft: var(--c-success-soft);
+  --tac-green-line: var(--c-success-border);
+  --tac-amber: var(--c-warning);
+  --tac-amber-soft: var(--c-warning-soft);
+  --tac-amber-line: var(--c-warning-border);
+  --tac-warning-ink: var(--c-warning-ink);
+  --tac-danger: var(--c-danger);
+  --tac-danger-soft: var(--c-danger-soft);
+  --tac-danger-ink: var(--c-danger-ink);
+  --tac-mono: var(--font-mono);
+
+  /* ── 由主题 token 混出的层次（浅色下是「白纸 + 淡彩」，深色下是「碳黑 + 提亮面」）── */
+  --tac-sheen: linear-gradient(180deg, color-mix(in srgb, var(--c-text-1) 4%, transparent), transparent 110px);
+  --tac-panel-bg: var(--tac-sheen), var(--tac-panel);
+  --tac-dialog-bg:
+    radial-gradient(880px 320px at 8% -10%, color-mix(in srgb, var(--c-primary) 14%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--c-surface-1), var(--c-bg-0) 240px);
+  --tac-shadow-dialog:
+    var(--elev-3),
+    0 0 56px color-mix(in srgb, var(--c-primary) 16%, transparent);
+  --tac-shadow-panel: inset 0 1px 0 color-mix(in srgb, var(--c-text-1) 5%, transparent);
+  --tac-focus-inner: inset 0 0 0 2px var(--c-bg-1), inset 0 0 0 4px var(--c-primary);
+  --tac-focus-soft: 0 0 0 2px color-mix(in srgb, var(--c-primary) 22%, transparent);
+  --tac-hover: color-mix(in srgb, var(--c-text-1) 4%, transparent);
+  --tac-btn-bg: linear-gradient(180deg, var(--tac-panel-2), var(--tac-panel-3));
+  --tac-btn-primary-bg:
+    linear-gradient(180deg, color-mix(in srgb, var(--c-primary) 84%, white), var(--c-primary));
+
+  --tac-cut: 12px;
+  --tac-cut-sm: 6px;
+
+  /* 形状仍保留参考软件的切角与直角，不回到大圆角 */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+
+  color: var(--tac-text);
+}
+
+/* ── 小标签：CAIRN // SYSTEM IDENTITY 这种眉题 ── */
+.tac .tac-eyebrow {
+  margin: 0;
+  font-family: var(--tac-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tac-text-3);
+}
+
+.tac .tac-eyebrow i {
+  font-style: normal;
+  color: var(--tac-accent-ink);
+}
+
+/* ── 角标面板：切掉左上/右下两个角，顶边压一段主色条 ── */
+.tac .tac-panel {
+  position: relative;
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-panel-bg);
+  box-shadow: var(--tac-shadow-panel);
+  clip-path: polygon(
+    var(--tac-cut) 0,
+    100% 0,
+    100% calc(100% - var(--tac-cut)),
+    calc(100% - var(--tac-cut)) 100%,
+    0 100%,
+    0 var(--tac-cut)
+  );
+}
+
+.tac .tac-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: min(38%, 56px);
+  height: 2px;
+  background: linear-gradient(90deg, var(--tac-accent), transparent);
+}
+
+/* ── 通用按钮：主题面 + 主色强调 ── */
+.tac .btn {
+  min-height: 34px;
+  border: 1px solid var(--tac-line-2);
+  border-radius: 0;
+  background: var(--tac-btn-bg);
+  color: var(--tac-text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--tac-text) 6%, transparent);
+  clip-path: polygon(
+    var(--tac-cut-sm) 0,
+    100% 0,
+    100% calc(100% - var(--tac-cut-sm)),
+    calc(100% - var(--tac-cut-sm)) 100%,
+    0 100%,
+    0 var(--tac-cut-sm)
+  );
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    filter var(--dur-fast) var(--ease-out);
+}
+
+.tac .btn:hover:not(:disabled) {
+  border-color: var(--tac-accent-line);
+  background: var(--tac-accent-soft);
+  color: var(--tac-text);
+}
+
+.tac .btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.tac .btn:focus-visible {
+  outline: none;
+  /* 切角会裁掉外环，焦点环画在按钮内部 */
+  box-shadow: var(--tac-focus-inner);
+}
+
+.tac .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tac .btn-sm {
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  font-size: var(--fs-xs);
+}
+
+.tac .btn-primary {
+  border-color: color-mix(in srgb, var(--tac-accent) 78%, black);
+  background: var(--tac-btn-primary-bg);
+  color: var(--tac-on-accent);
+  box-shadow:
+    0 0 18px var(--tac-accent-glow),
+    inset 0 1px 0 color-mix(in srgb, white 26%, transparent);
+}
+
+.tac .btn-primary:hover:not(:disabled) {
+  border-color: var(--tac-accent-hi);
+  background: var(--tac-btn-primary-bg);
+  color: var(--tac-on-accent);
+  filter: brightness(1.06);
+  box-shadow:
+    0 0 24px var(--tac-accent-glow),
+    inset 0 1px 0 color-mix(in srgb, white 28%, transparent);
+}
+
+.tac .btn-ghost {
+  border-color: var(--tac-line);
+  background: transparent;
+  color: var(--tac-text-2);
+  box-shadow: none;
+}
+
+.tac .btn-ghost:hover:not(:disabled) {
+  border-color: var(--tac-accent-line);
+  background: var(--tac-accent-soft);
+  color: var(--tac-text);
+}
+
+.tac .btn-danger {
+  border-color: var(--tac-accent-line);
+  background: var(--tac-accent-soft);
+  color: var(--tac-accent-ink);
+}
+
+/* ── 输入控件 ── */
+.tac .input,
+.tac select.input,
+.tac textarea.input {
+  min-height: 34px;
+  border: 1px solid var(--tac-line);
+  border-radius: 2px;
+  background: var(--tac-inset);
+  color: var(--tac-text);
+}
+
+.tac .input::placeholder {
+  color: var(--tac-text-3);
+}
+
+.tac .input:hover:not(:disabled) {
+  border-color: var(--tac-line-2);
+}
+
+.tac .input:focus,
+.tac .input:focus-visible {
+  outline: none;
+  border-color: var(--tac-accent);
+  box-shadow: var(--tac-focus-soft);
+}
+
+.tac .input:disabled {
+  background: var(--tac-panel);
+  color: var(--tac-text-3);
+}
+
+.tac .link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--tac-accent-ink);
+  font-size: var(--fs-xs);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.tac .link-btn:hover {
+  color: var(--tac-accent-hi);
+}
+
+/* ── 进度条：主题槽 + 主色填充 ── */
+.tac .progress-bar {
+  height: 6px;
+  border-radius: 0;
+  background: var(--tac-panel-3);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tac-text) 6%, transparent);
+  overflow: hidden;
+}
+
+.tac .progress-bar > * {
+  background: linear-gradient(90deg, var(--tac-accent), color-mix(in srgb, var(--tac-accent) 72%, white));
+  box-shadow: 0 0 12px var(--tac-accent-glow);
+}
+
+/* ── 滚动条 ── */
+.tac * {
+  scrollbar-color: var(--c-scrollbar) transparent;
+  scrollbar-width: thin;
+}
+
+.tac ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.tac ::-webkit-scrollbar-thumb {
+  background: var(--c-scrollbar);
+  border-radius: 0;
+}
+
+.tac ::-webkit-scrollbar-thumb:hover {
+  background: var(--c-scrollbar-hover);
+}
+
+.tac ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ── 减弱动效：切角/配色保留，只停过渡 ── */
+@media (prefers-reduced-motion: reduce) {
+  .tac .btn {
+    transition: none;
+  }
+}

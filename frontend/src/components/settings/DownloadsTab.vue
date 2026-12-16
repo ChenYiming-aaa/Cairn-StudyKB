@@ -141,7 +141,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="dl">
-    <p class="intro">用到才装，不装不影响别处</p>
+    <div class="dl-head">
+      <h4 class="sec-title">COMPONENTS <i>//</i> 可选组件</h4>
+      <span class="intro">用到才装，不装不影响别处</span>
+    </div>
 
     <p v-if="isDemo" class="demo-note">演示版不能装组件，桌面版可以</p>
 
@@ -262,60 +265,103 @@ onBeforeUnmount(() => {
 .dl {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 12px;
+}
+
+.dl-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.sec-title {
+  margin: 0;
+  font-family: var(--tac-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--tac-text-2);
+}
+
+.sec-title i {
+  font-style: normal;
+  color: var(--tac-accent-ink);
 }
 
 .intro {
   margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--c-text-2);
-  line-height: var(--lh-body);
+  font-size: var(--fs-xs);
+  color: var(--tac-text-3);
+  line-height: 1.5;
 }
 
 .demo-note {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--c-warning-border);
-  border-radius: var(--radius-sm);
-  background: var(--c-warning-soft);
-  color: var(--c-text-2);
+  padding: 8px 10px;
+  border: 1px solid var(--tac-amber-line);
+  border-left: 3px solid var(--tac-amber);
+  border-radius: 0;
+  background: var(--tac-amber-soft);
+  color: var(--tac-warning-ink);
   font-size: var(--fs-xs);
-  line-height: var(--lh-body);
+  line-height: 1.55;
 }
 
 .state {
   margin: 0;
   padding: var(--space-4);
-  border: 1px dashed var(--c-border);
-  border-radius: var(--radius-sm);
+  border: 1px dashed var(--tac-line);
+  border-radius: 0;
   font-size: var(--fs-sm);
-  color: var(--c-text-3);
+  color: var(--tac-text-3);
 }
 
 .state.bad {
-  color: var(--c-warning-ink);
-  border-color: var(--c-warning-border);
-  background: var(--c-warning-soft);
+  color: var(--tac-warning-ink);
+  border-color: var(--tac-amber-line);
+  background: var(--tac-amber-soft);
 }
 
 .cards {
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   margin: 0;
   padding: 0;
 }
 
 .card {
-  padding: var(--space-3);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
-  background: var(--c-bg-1);
+  position: relative;
+  padding: 11px 14px 12px;
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-panel-bg);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 34px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--tac-accent), transparent);
 }
 
 .card.installed {
-  border-color: var(--c-primary-border);
+  border-color: var(--tac-green-line);
+}
+
+.card.installed::before {
+  background: linear-gradient(90deg, var(--tac-green), transparent);
+}
+
+.card.downloading {
+  border-color: var(--tac-accent-line);
 }
 
 .card-head {
@@ -338,67 +384,75 @@ onBeforeUnmount(() => {
 .name {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0;
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--tac-text);
 }
 
 .badge {
-  padding: 1px var(--space-2);
-  border-radius: 999px;
-  background: var(--c-bg-2);
-  color: var(--c-text-2);
-  font-size: var(--fs-xs);
-  font-weight: 400;
+  padding: 1px 7px;
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-panel-3);
+  color: var(--tac-text-2);
+  font-family: var(--tac-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.6;
 }
 
 .badge.ok {
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
+  border-color: var(--tac-green-line);
+  background: var(--tac-green-soft);
+  color: var(--tac-green-ink);
 }
 
 .badge.run {
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
+  border-color: var(--tac-accent-line);
+  background: var(--tac-accent-soft);
+  color: var(--tac-accent-ink);
 }
 
 .badge.bad {
-  background: var(--c-warning-soft);
-  color: var(--c-warning-ink);
+  border-color: var(--tac-amber-line);
+  background: var(--tac-amber-soft);
+  color: var(--tac-warning-ink);
 }
 
 .size {
   margin-left: auto;
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
+  font-family: var(--tac-mono);
+  font-size: 11px;
+  color: var(--tac-text-3);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .why {
-  margin: var(--space-1) 0 0;
-  font-size: var(--fs-sm);
-  color: var(--c-text-2);
-  line-height: var(--lh-body);
+  margin: 5px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--tac-text-2);
+  line-height: 1.55;
 }
 
 .progress {
-  margin-top: var(--space-2);
+  margin-top: 10px;
 }
-
-/* 进度条走 app.css 的 .progress-bar。组件包下载实测 118 MB / 两分钟，
-   进度回调最密，所以那里的填充刻意用 transform 而不是 width */
 
 .progress-meta {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: var(--space-1);
+  margin-top: 6px;
 }
 
 .phase {
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
+  font-family: var(--tac-mono);
+  font-size: 11px;
+  color: var(--tac-text-3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -407,25 +461,27 @@ onBeforeUnmount(() => {
 }
 
 .err {
-  margin: var(--space-2) 0 0;
-  padding: var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--c-warning-soft);
-  color: var(--c-warning-ink);
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--tac-amber);
+  border-radius: 0;
+  background: var(--tac-amber-soft);
+  color: var(--tac-warning-ink);
   font-size: var(--fs-xs);
-  line-height: var(--lh-body);
+  line-height: 1.55;
 }
 
 .actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-3);
+  margin-top: 10px;
 }
 
 .hint {
   font-size: var(--fs-xs);
-  color: var(--c-text-3);
+  color: var(--tac-text-3);
 }
 
 .actions .btn {
@@ -433,55 +489,70 @@ onBeforeUnmount(() => {
 }
 
 .mirror {
-  margin-top: var(--space-2);
-  padding-top: var(--space-3);
-  border-top: 1px dashed var(--c-border);
+  margin-top: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--tac-line);
+  background: var(--tac-panel);
 }
 
 .mirror-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
 .mirror-label {
   flex: none;
-  font-size: var(--fs-sm);
+  font-family: var(--tac-mono);
+  font-size: 10px;
   font-weight: 600;
-  color: var(--c-text-2);
+  letter-spacing: 0.1em;
+  color: var(--tac-text-2);
 }
 
 .mirror-input {
   flex: 1;
-  min-width: 0;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
-  background: var(--c-bg-0);
-  color: var(--c-text-1);
-  font-family: var(--font-mono);
+  min-width: 140px;
+  padding: 5px 8px;
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-inset);
+  color: var(--tac-text);
+  font-family: var(--tac-mono);
   font-size: var(--fs-xs);
+}
+
+.mirror-input::placeholder {
+  color: var(--tac-text-3);
 }
 
 .mirror-input:focus {
-  border-color: var(--c-primary-border);
+  border-color: var(--tac-accent);
   outline: none;
+  box-shadow: 0 0 0 2px var(--tac-accent-soft);
 }
 
 .mirror-note {
-  margin: var(--space-2) 0 0;
+  margin: 8px 0 0;
   font-size: var(--fs-xs);
-  color: var(--c-text-3);
-  line-height: var(--lh-body);
+  color: var(--tac-text-3);
+  line-height: 1.55;
 }
 
 .mirror-note code {
   padding: 0 3px;
-  border-radius: 3px;
-  background: var(--c-bg-2);
-  font-family: var(--font-mono);
+  border-radius: 2px;
+  background: var(--tac-panel-3);
+  font-family: var(--tac-mono);
   /* 与「关于」页的路径同一条：单个域名超宽才断，不在中间腰斩 */
   overflow-wrap: anywhere;
   word-break: normal;
+}
+
+@media (max-width: 899px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

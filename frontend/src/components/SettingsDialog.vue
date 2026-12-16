@@ -1,9 +1,13 @@
 <script setup>
 /**
- * 设置窗口（M6 T6.5）：模态，宽 880 / 高 620，左侧 4 个 tab。
+ * 设置窗口（M6 T6.5）：模态，宽 960 / 高 700，顶部横向 4 个页签。
  *
  * 这个文件只负责「壳」：开合、tab 记忆。tab 的内容在 `components/settings/*`；
  * 「下载」是 M8 T8.4 补上的（组件按需安装）。
+ *
+ * 2026-12-16：换上一套固定深色 + 绯红的控制台皮肤（`.tac`，定义在 styles/tactical.css）。
+ * 壳的结构也从「左侧竖排页签 + 右正文」改成参考图那种「顶部品牌区 + 横向页签 + 整块面板」；
+ * 只换外观与排布，开合/无障碍/记忆 tab 的行为一律不动。
  *
  * 模态的三条无障碍底线**不再自己实现**，全部交给原生 `<dialog>` + showModal()：
  * 焦点圈定、Esc/返回手势、背景 inert、关闭时焦点还给打开它的按钮，浏览器都包了。
@@ -21,13 +25,13 @@ import DownloadsTab from './settings/DownloadsTab.vue'
 import ModelTab from './settings/ModelTab.vue'
 
 // 2026-11-22：四个 tab 原来各带一行 11px 副标题（「服务、Key、每个任务用谁」之类）。
-// 页签名本身已经说清去哪儿，副标题只是把同一件事再讲一遍 —— 删掉，竖排导航只剩四个词。
+// 页签名本身已经说清去哪儿，副标题只是把同一件事再讲一遍 —— 删掉，只剩四个词。
 const TABS = [
-  { id: 'model', label: '模型' },
-  { id: 'appearance', label: '外观' },
-  { id: 'downloads', label: '下载' },
+  { id: 'model', label: '模型', code: '01' },
+  { id: 'appearance', label: '外观', code: '02' },
+  { id: 'downloads', label: '下载', code: '03' },
   // 「检查更新」只在这个页签里，叫「关于」没人会想到更新在这（M12 审计 §2 第 26 条）
-  { id: 'about', label: '关于与更新' },
+  { id: 'about', label: '关于与更新', code: '04' },
 ]
 
 const { settingsOpen, settingsTab, closeSettings, setSettingsTab } = useUi()
@@ -67,42 +71,59 @@ onBeforeUnmount(() => {
     <!-- closedby="any"：点遮罩也能关（Esc 与返回手势本来就是模态的默认行为） -->
     <dialog
       ref="dlg"
-      class="settings"
+      class="settings tac"
       closedby="any"
       aria-labelledby="settings-title"
       @close="onClose"
       @cancel.prevent="closeDialog(dlg)"
     >
-      <!-- 标题与关闭收成一行：原来「设置」在左栏、「模型」+「关闭」在右栏顶部，
-           手机上前者是三行叠着（设置 / 页签 / 内容标题+关闭），一屏高直接吃掉 140px。
-           现在窗口只有一个标题，关闭固定在这一行的右端，不再跟着内容区标题走。 -->
       <header class="dlg-head">
-        <h2 id="settings-title" class="dlg-title">设置</h2>
-        <!-- autofocus：打开时光标落在这里，读屏先念标题再让人自己往内容区走 -->
-        <button class="dlg-close" type="button" aria-label="关闭" autofocus @click="closeDialog(dlg)">
-          <Icon name="x" :size="18" />
-        </button>
+        <div class="brand">
+          <span class="brand-tile" aria-hidden="true">
+            <img src="/logo.svg" alt="" width="30" height="30" />
+          </span>
+          <div class="brand-text">
+            <p class="tac-eyebrow">CAIRN <i>//</i> SETTINGS</p>
+            <h2 id="settings-title" class="dlg-title">设置</h2>
+            <p class="dlg-sub">模型、外观、下载与更新</p>
+          </div>
+        </div>
+
+        <div class="head-side">
+          <dl class="head-stats">
+            <div class="stat">
+              <dt>数据</dt>
+              <dd>只在本机</dd>
+            </div>
+            <div class="stat">
+              <dt>状态</dt>
+              <dd class="ok"><i class="dot" aria-hidden="true"></i>正常</dd>
+            </div>
+          </dl>
+          <!-- autofocus：打开时光标落在这里，读屏先念标题再让人自己往内容区走 -->
+          <button class="dlg-close" type="button" aria-label="关闭" autofocus @click="closeDialog(dlg)">
+            <Icon name="x" :size="18" />
+          </button>
+        </div>
       </header>
 
-      <div class="dlg-main">
-        <aside class="side">
-          <nav class="tabs" role="tablist" aria-label="设置分类">
-            <button
-              v-for="tab in TABS"
-              :key="tab.id"
-              type="button"
-              class="tab-btn"
-              role="tab"
-              :class="{ on: tab.id === current.id }"
-              :aria-selected="tab.id === current.id"
-              @click="setSettingsTab(tab.id)"
-            >
-              <span class="tab-label">{{ tab.label }}</span>
-            </button>
-          </nav>
-          <p class="side-foot">改动即时保存</p>
-        </aside>
+      <nav class="tabs" role="tablist" aria-label="设置分类">
+        <button
+          v-for="tab in TABS"
+          :key="tab.id"
+          type="button"
+          class="tab-btn"
+          role="tab"
+          :class="{ on: tab.id === current.id }"
+          :aria-selected="tab.id === current.id"
+          @click="setSettingsTab(tab.id)"
+        >
+          <span class="tab-label">{{ tab.label }}</span>
+          <span class="tab-code" aria-hidden="true">{{ tab.code }}</span>
+        </button>
+      </nav>
 
+      <div class="dlg-main">
         <section class="body">
           <div class="body-scroll" role="tabpanel" :aria-label="current.label">
             <ModelTab v-if="current.id === 'model'" />
@@ -112,6 +133,9 @@ onBeforeUnmount(() => {
           </div>
 
           <footer class="body-foot">
+            <span class="foot-mark" aria-hidden="true"></span>
+            <span>改动即时保存</span>
+            <span class="foot-sep" aria-hidden="true">//</span>
             <span>内容只存在本机；只会发给你配置的模型接口。</span>
           </footer>
         </section>
@@ -132,7 +156,7 @@ onBeforeUnmount(() => {
 @keyframes settings-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.99);
+    transform: translateY(8px) scale(0.992);
   }
 
   to {
@@ -148,36 +172,138 @@ onBeforeUnmount(() => {
 }
 
 .settings {
-  /* 2026-12-04：模型卡多了「模型能力清单」，880 宽的正文列每行只能放两个字就换行；
-     放宽到 960，高度给到 680。两者都留了 48px 的窗口余量，小窗时自动收。 */
-  width: min(960px, 100vw - 2 * var(--space-6));
-  height: min(680px, 100vh - 2 * var(--space-6));
+  width: min(980px, 100vw - 2 * var(--space-6));
+  height: min(700px, 100vh - 2 * var(--space-6));
   margin: auto;
+  padding: 0;
   overflow: hidden;
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-md);
-  background: var(--c-bg-0);
-  box-shadow: var(--shadow-md);
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-dialog-bg);
+  box-shadow: var(--tac-shadow-dialog);
+  clip-path: polygon(
+    var(--tac-cut) 0,
+    100% 0,
+    100% calc(100% - var(--tac-cut)),
+    calc(100% - var(--tac-cut)) 100%,
+    0 100%,
+    0 var(--tac-cut)
+  );
 }
 
-/* ── 顶部一行：标题 + 关闭 ──
-   关闭按钮原来挂在内容区的标题行（「模型 / 外观 …」右边），语义上属于整个窗口却长在
-   某个页签里；手机上那一行还与页签、窗口标题叠成三层。现在全站只有这一个关闭入口。 */
+.settings::backdrop {
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(3px);
+}
+
+/* ── 顶部品牌区 ── */
 .dlg-head {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--tac-line);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--c-primary) 10%, transparent), transparent 38%),
+    linear-gradient(180deg, color-mix(in srgb, var(--c-text-1) 3%, transparent), transparent);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.brand-tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
   height: 52px;
-  padding: 0 var(--space-2) 0 var(--space-4);
-  border-bottom: 1px solid var(--c-border);
+  border: 1px solid var(--tac-accent-line);
+  background: linear-gradient(180deg, var(--tac-panel-3), var(--tac-inset));
+  box-shadow:
+    inset 0 0 18px var(--tac-accent-soft-2),
+    0 0 18px var(--tac-accent-glow);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+
+.brand-tile img {
+  display: block;
+  border-radius: 5px;
+}
+
+.brand-text {
+  min-width: 0;
 }
 
 .dlg-title {
+  margin: 2px 0 0;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+  color: var(--tac-text);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--c-primary) 18%, transparent);
+}
+
+.dlg-sub {
+  margin: 3px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--tac-text-2);
+  line-height: 1.4;
+}
+
+.head-side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.head-stats {
+  display: flex;
   margin: 0;
-  font-size: var(--fs-md);
+  gap: 0;
+}
+
+.stat {
+  padding: 0 14px;
+  border-left: 1px solid var(--tac-line);
+}
+
+.stat dt {
+  font-family: var(--tac-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--tac-text-3);
+}
+
+.stat dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: var(--fs-xs);
   font-weight: 600;
+  color: var(--tac-text);
+  white-space: nowrap;
+}
+
+.stat dd.ok {
+  color: var(--tac-green-ink);
+}
+
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tac-green);
+  box-shadow: 0 0 8px var(--tac-green);
 }
 
 .dlg-close {
@@ -186,19 +312,23 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--c-text-2);
+  padding: 0;
+  border: 1px solid var(--tac-line-2);
+  border-radius: 0;
+  background: linear-gradient(180deg, var(--tac-panel-3), var(--tac-inset));
+  color: var(--tac-text-2);
   cursor: pointer;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
   transition:
     background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out);
 }
 
 .dlg-close:hover {
-  background: var(--c-bg-2);
-  color: var(--c-text-1);
+  border-color: var(--tac-accent-line);
+  background: var(--tac-accent-soft);
+  color: var(--tac-text);
 }
 
 /* autofocus 落在这里：指针/程序聚焦时不该出现一圈框，键盘过来才给焦点环。
@@ -208,92 +338,163 @@ onBeforeUnmount(() => {
 }
 
 .dlg-close:focus-visible {
-  box-shadow: var(--focus-ring);
+  box-shadow: var(--tac-focus-inner);
 }
 
-.dlg-main {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-}
-
-.side {
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-3);
-  border-right: 1px solid var(--c-border);
-  background: var(--c-bg-1);
-}
-
+/* ── 横向页签：与参考图一致，选中态左侧红竖条 + 底线发光 ── */
 .tabs {
+  flex: none;
   display: flex;
-  flex-direction: column;
+  align-items: stretch;
   gap: 2px;
+  padding: 0 14px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--tac-line);
+  background: color-mix(in srgb, var(--c-bg-0) 55%, transparent);
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab-btn {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: var(--space-2) var(--space-3);
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 18px 0 16px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: transparent;
+  color: var(--tac-text-3);
   text-align: left;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
 }
 
 .tab-btn:hover {
-  background: var(--c-bg-2);
+  background: var(--tac-hover);
+  color: var(--tac-text);
+}
+
+.tab-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tac-accent);
 }
 
 .tab-btn.on {
-  background: var(--c-primary-soft);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-primary) 16%, transparent),
+    color-mix(in srgb, var(--c-primary) 3%, transparent)
+  );
+  color: var(--tac-text);
+}
+
+.tab-btn.on::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 3px;
+  background: var(--tac-accent);
+  box-shadow: 0 0 12px var(--tac-accent);
+}
+
+.tab-btn.on::after {
+  content: '';
+  position: absolute;
+  right: 10px;
+  bottom: -1px;
+  left: 10px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--tac-accent), color-mix(in srgb, var(--c-primary) 22%, transparent));
+  box-shadow: 0 0 10px var(--tac-accent-glow);
 }
 
 .tab-label {
-  font-size: var(--fs-sm);
-  color: var(--c-text-1);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .tab-btn.on .tab-label {
-  color: var(--c-primary-ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.side-foot {
-  margin: auto 0 0;
-  padding: 0 var(--space-2);
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
+.tab-code {
+  font-family: var(--tac-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--tac-text-3);
+}
+
+.tab-btn.on .tab-code {
+  color: var(--tac-accent-ink);
+}
+
+/* ── 正文 ── */
+.dlg-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 14px 14px 0;
 }
 
 .body {
-  display: flex;
-  flex-direction: column;
+  flex: 1;
   min-width: 0;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .body-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-4);
+  padding: 16px 18px 14px;
+  border: 1px solid var(--tac-line);
+  border-bottom: 0;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--c-text-1) 2%, transparent), transparent 90px),
+    var(--tac-bg);
+  box-shadow: var(--tac-shadow-panel);
 }
 
 .body-foot {
-  padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--c-border);
-  background: var(--c-bg-1);
-  font-size: var(--fs-xs);
-  color: var(--c-text-3);
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 -14px;
+  padding: 9px 20px;
+  border-top: 1px solid var(--tac-line);
+  background: var(--tac-bg);
+  font-family: var(--tac-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--tac-text-3);
 }
 
-/* ── 手机档 ──
-   桌面的设置窗是「200px 竖排页签 + 正文」的双栏模态，最小 960×680；
-   手机上这两个数字都超出屏幕，硬塞进去等于把正文列压成一条缝。
-   改成整屏铺满：顶部一行标题+关闭，页签横排在下面，正文吃掉剩下的全部高度。 */
+.foot-mark {
+  width: 5px;
+  height: 5px;
+  background: var(--tac-accent);
+  box-shadow: 0 0 8px var(--tac-accent);
+}
+
+.foot-sep {
+  color: var(--tac-accent-ink);
+}
+
+/* ── 手机档：整屏铺满，页签横排在标题下面，正文吃掉剩下的全部高度 ── */
 @media (max-width: 899px) {
   .settings {
     width: 100vw;
@@ -303,16 +504,36 @@ onBeforeUnmount(() => {
     max-height: 100dvh;
     margin: 0;
     border: 0;
-    border-radius: 0;
+    /* 整屏铺满后切角只会白丢四角，露出底下的页面 */
+    clip-path: none;
   }
 
-  /* 整屏铺满之后，对话框的上沿就是屏幕的上沿：刘海机上不加安全区，
-     「设置」两个字会被状态栏压住 */
   .dlg-head {
-    height: auto;
-    min-height: 52px;
-    padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) var(--space-2)
-      var(--space-2) var(--space-3);
+    padding: calc(var(--space-2) + env(safe-area-inset-top, 0px)) var(--space-3) var(--space-2);
+    gap: var(--space-2);
+  }
+
+  .brand {
+    gap: 10px;
+  }
+
+  .brand-tile {
+    width: 40px;
+    height: 40px;
+  }
+
+  .brand-tile img {
+    width: 24px;
+    height: 24px;
+  }
+
+  .dlg-title {
+    font-size: 20px;
+  }
+
+  .dlg-sub,
+  .head-stats {
+    display: none;
   }
 
   .dlg-close {
@@ -320,81 +541,31 @@ onBeforeUnmount(() => {
     height: 44px;
   }
 
-  /* 桌面是「200px 竖排页签 + 正文」的 grid，切到单列后页签在上、正文在下。
-     `.body` 必须自己 flex:1 —— 桌面上它是 grid 的第二列，高度由行撑着；
-     换成 flex 列之后没有 flex 的话它就只剩内容那么高（外观页签内容短，
-     正文底下的说明条会停在半空，下面露出 300px 背景）。 */
-  .dlg-main {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .body {
-    flex: 1;
-    min-height: 0;
-  }
-
-  .side {
-    flex: none;
-    padding: 0 var(--space-3);
-    border-right: 0;
-    background: var(--c-bg-0);
-  }
-
-  /* 页签从竖排换到一行横滑，用下划线代替胶囊：
-     胶囊要 36px 高加外面一圈留白，四个页签就吃掉 60px；下划线只占 44px，
-     而且选中态压在分隔线上，和顶栏导航是同一套语言。
-     四个页签在 390 宽下正好排满，再多一个就横滑（不折行，折了正文要再让 40px）。 */
   .tabs {
-    flex-direction: row;
-    gap: var(--space-4);
-    overflow-x: auto;
-    border-bottom: 1px solid var(--c-border);
-    scrollbar-width: none;
-  }
-
-  .tabs::-webkit-scrollbar {
-    display: none;
+    padding: 0 var(--space-2);
   }
 
   .tab-btn {
-    flex: none;
     min-height: 44px;
-    justify-content: center;
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
-    border-bottom: 2px solid transparent;
-    /* 压在 .tabs 那条 1px 分隔线上，选中时看不到双线 */
-    margin-bottom: -1px;
-  }
-
-  .tab-btn:hover,
-  .tab-btn.on {
-    background: transparent;
-  }
-
-  .tab-btn.on {
-    border-bottom-color: var(--c-primary);
+    padding: 0 12px 0 12px;
   }
 
   .tab-label {
-    font-size: var(--fs-md);
+    font-size: var(--fs-sm);
   }
 
-  .side-foot {
-    display: none;
+  .dlg-main {
+    padding: 10px 10px 0;
   }
 
   .body-scroll {
-    padding: var(--space-3);
-    /* 最后一块卡片与底部说明条之间留一口气：贴死会像被截断 */
-    padding-bottom: var(--space-6);
+    padding: 12px 12px 22px;
   }
 
-  /* 底部同理：全面屏的小白条会盖住这一行说明 */
   .body-foot {
-    padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+    margin: 0 -10px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    font-size: 10px;
   }
 }
 </style>

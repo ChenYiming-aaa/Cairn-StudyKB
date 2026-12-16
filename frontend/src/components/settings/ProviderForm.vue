@@ -275,22 +275,45 @@ async function runProbe() {
 
 <style scoped>
 .pcard {
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-md);
-  background: var(--c-bg-1);
+  position: relative;
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-panel-bg);
   overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.pcard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 38px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--tac-accent), transparent);
+}
+
+.pcard:not(.collapsed) {
+  border-color: var(--tac-line-2);
+}
+
+.pcard:not(.collapsed)::before {
+  background: linear-gradient(90deg, var(--tac-accent-ink), transparent);
+  box-shadow: 0 0 10px var(--tac-accent-glow);
 }
 
 .pcard-head {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: 11px 14px;
   cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
 }
 
 .pcard-head:hover {
-  background: var(--c-bg-2);
+  background: var(--tac-hover);
 }
 
 /* 折叠开关：24×24 的按钮，图形仍是 12px 的 ▸，展开时转 90° —— 比换字符稳定（换字符会跳一像素）。
@@ -306,12 +329,22 @@ async function runProbe() {
   margin: 0 -7px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: none;
-  color: var(--c-text-3);
+  color: var(--tac-text-3);
   font-size: var(--fs-xs);
   line-height: 1;
   cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.chev:hover {
+  color: var(--tac-accent-ink);
+}
+
+.chev:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tac-accent);
 }
 
 .chev::after {
@@ -339,15 +372,18 @@ async function runProbe() {
 .pcard-title {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0;
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--tac-text);
 }
 
 .pcard-sub {
-  color: var(--c-text-3);
-  font-size: var(--fs-xs);
+  color: var(--tac-text-3);
+  font-family: var(--tac-mono);
+  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -355,8 +391,9 @@ async function runProbe() {
 
 .pcard-count {
   flex: none;
-  color: var(--c-text-3);
-  font-size: var(--fs-xs);
+  color: var(--tac-text-3);
+  font-family: var(--tac-mono);
+  font-size: 11px;
 }
 
 .spacer {
@@ -364,54 +401,58 @@ async function runProbe() {
 }
 
 .chip {
-  padding: 1px var(--space-2);
-  border-radius: 999px;
-  font-size: var(--fs-xs);
-  font-weight: 400;
-  background: var(--c-bg-2);
-  color: var(--c-text-2);
+  padding: 1px 7px;
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-panel-3);
+  color: var(--tac-text-2);
+  font-family: var(--tac-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.6;
 }
 
 .chip.ok {
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
+  border-color: var(--tac-green-line);
+  background: var(--tac-green-soft);
+  color: var(--tac-green-ink);
 }
 
 .chip.miss {
-  background: var(--c-bg-2);
-  color: var(--c-warning-ink);
+  border-color: var(--tac-amber-line);
+  background: var(--tac-amber-soft);
+  color: var(--tac-warning-ink);
 }
 
 .pcard-body {
-  padding: 0 var(--space-4) var(--space-4);
+  padding: 0 14px 14px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 13px;
 }
 
-/* 只放宽一点上边距：原来外面套一层灰底盒子，右侧大片空白看着像没加载完 */
 .meta-row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
-  margin-top: var(--space-1);
+  margin-top: 1px;
   font-size: var(--fs-xs);
 }
 
 .meta-row a {
-  color: var(--c-primary-ink);
+  color: var(--tac-accent-ink);
   text-decoration: none;
-  border-bottom: 1px solid currentColor;
+  border-bottom: 1px solid var(--tac-accent-line);
 }
 
 .meta-row a:hover {
-  color: var(--c-primary-hover);
+  color: var(--tac-accent-hi);
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 5px;
 }
 
 .field-head {
@@ -422,8 +463,11 @@ async function runProbe() {
 }
 
 .field-label {
-  font-size: var(--fs-xs);
-  color: var(--c-text-2);
+  font-family: var(--tac-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tac-text-3);
 }
 
 .key-row {
@@ -436,14 +480,14 @@ async function runProbe() {
 }
 
 .mono {
-  font-family: var(--font-mono);
+  font-family: var(--tac-mono);
 }
 
 .hint {
   margin: 0;
   font-size: var(--fs-xs);
   line-height: 1.6;
-  color: var(--c-text-3);
+  color: var(--tac-text-3);
 }
 
 /* ── 模型清单：一行一个，名字在左、能力在右、用途在下一行 ── */
@@ -453,8 +497,9 @@ async function runProbe() {
   padding: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-inset);
   overflow: hidden;
 }
 
@@ -463,35 +508,37 @@ async function runProbe() {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: 7px 10px;
   font-size: var(--fs-xs);
-  background: var(--c-surface-1);
+  background: transparent;
 }
 
 .model-row + .model-row {
-  border-top: 1px solid var(--c-border);
+  border-top: 1px solid var(--tac-line);
 }
 
 .m-name {
   font-size: var(--fs-sm);
-  color: var(--c-text-1);
+  color: var(--tac-text);
 }
 
 .m-title {
-  color: var(--c-text-2);
+  color: var(--tac-text-2);
 }
 
 .m-tag {
   padding: 0 6px;
-  border-radius: 999px;
-  background: var(--c-bg-2);
-  color: var(--c-text-2);
-  line-height: 18px;
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-panel-3);
+  color: var(--tac-text-2);
+  line-height: 17px;
 }
 
 .m-tag.warn {
-  background: var(--c-warning-soft);
-  color: var(--c-warning-ink);
+  border-color: var(--tac-amber-line);
+  background: var(--tac-amber-soft);
+  color: var(--tac-warning-ink);
 }
 
 .probe-row {
@@ -503,10 +550,10 @@ async function runProbe() {
 }
 
 .probe-ok {
-  color: var(--c-success-ink);
+  color: var(--tac-green-ink);
 }
 
 .probe-bad {
-  color: var(--c-danger-ink);
+  color: var(--tac-accent-ink);
 }
 </style>

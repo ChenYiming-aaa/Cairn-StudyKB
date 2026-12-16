@@ -15,7 +15,7 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
   <div class="appearance">
     <section class="block">
       <div class="block-head">
-        <h4 class="block-title">配色</h4>
+        <h4 class="block-title">PALETTE <i>//</i> 配色</h4>
       </div>
       <div class="theme-grid">
         <button
@@ -50,7 +50,7 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
 
     <section class="block">
       <div class="block-head">
-        <h4 class="block-title">明暗</h4>
+        <h4 class="block-title">MODE <i>//</i> 明暗</h4>
         <span class="block-note">
           当前生效：{{ resolvedMode === 'dark' ? '深色' : '浅色' }}
         </span>
@@ -73,7 +73,7 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
 
     <section class="block">
       <div class="block-head">
-        <h4 class="block-title">字号</h4>
+        <h4 class="block-title">FONT <i>//</i> 字号</h4>
         <span class="block-note">只放大文字，不改版面宽度</span>
       </div>
       <div class="seg" role="radiogroup" aria-label="字号">
@@ -99,7 +99,7 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
 .appearance {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 16px;
 }
 
 .block-head {
@@ -107,45 +107,67 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-2);
+  margin-bottom: 9px;
 }
 
 .block-title {
   margin: 0;
-  font-size: var(--fs-md);
+  font-family: var(--tac-mono);
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--tac-text-2);
+}
+
+.block-title i {
+  font-style: normal;
+  color: var(--tac-accent-ink);
 }
 
 .block-note {
   font-size: var(--fs-xs);
-  color: var(--c-text-3);
+  color: var(--tac-text-3);
 }
 
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: 10px;
 }
 
 .theme-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: var(--space-2);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-md);
-  background: var(--c-bg-1);
+  gap: 7px;
+  padding: 9px;
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-panel-bg);
   text-align: left;
-  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .theme-card:hover {
-  border-color: var(--c-primary-border);
+  border-color: var(--tac-line-2);
+  background: var(--tac-panel-2);
 }
 
 .theme-card.on {
-  border-color: var(--c-primary);
-  box-shadow: 0 0 0 2px var(--c-primary-soft);
+  border-color: var(--tac-accent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--c-primary) 12%, transparent), transparent 80px),
+    var(--tac-panel);
+  box-shadow:
+    0 0 0 1px var(--tac-accent-line),
+    0 0 20px color-mix(in srgb, var(--c-primary) 16%, transparent);
+}
+
+.theme-card:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tac-accent);
 }
 
 /* 预览块用的是被点主题自己的变量 —— 它内部的 --c-* 与全局无关 */
@@ -156,7 +178,7 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
   height: 58px;
   padding: 6px;
   border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
+  border-radius: 2px;
   background: var(--c-bg-0);
 }
 
@@ -183,13 +205,13 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
   gap: 3px;
   justify-content: center;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: 2px;
   background: var(--c-bg-1);
 }
 
 .pv-line {
   height: 3px;
-  border-radius: 2px;
+  border-radius: 1px;
   background: var(--c-text-2);
   opacity: 0.55;
 }
@@ -203,7 +225,7 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
   align-self: flex-start;
   margin-top: 1px;
   padding: 0 5px;
-  border-radius: 4px;
+  border-radius: 2px;
   background: var(--c-primary);
   color: var(--c-on-primary);
   font-size: 10px;
@@ -221,53 +243,66 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
   align-items: center;
   gap: var(--space-1);
   font-size: var(--fs-sm);
-  color: var(--c-text-1);
+  color: var(--tac-text-2);
 }
 
 .theme-card.on .card-name {
-  font-weight: 600;
-  color: var(--c-primary-ink);
+  font-weight: 700;
+  color: var(--tac-text);
 }
 
 .tick {
-  color: var(--c-primary-ink);
+  color: var(--tac-accent-ink);
 }
 
-/* 每张卡原来还有一行 12px 的色系说明（「灰褐配琥珀」）：左边预览块已经在演示这件事。 */
 .seg {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   padding: 2px;
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm);
-  background: var(--c-bg-2);
+  border: 1px solid var(--tac-line);
+  border-radius: 0;
+  background: var(--tac-inset);
 }
 
 .seg-btn {
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-3);
+  padding: 5px 12px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0;
   background: transparent;
-  color: var(--c-text-2);
+  color: var(--tac-text-2);
   font-size: var(--fs-sm);
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .seg-btn:hover {
-  color: var(--c-text-1);
+  color: var(--tac-text);
 }
 
 .seg-btn.on {
-  background: var(--c-bg-1);
-  color: var(--c-primary-ink);
-  box-shadow: var(--shadow-sm);
-  font-weight: 600;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-primary) 22%, transparent),
+    color-mix(in srgb, var(--c-primary) 9%, transparent)
+  );
+  color: var(--tac-text);
+  box-shadow: inset 0 0 0 1px var(--tac-accent-line);
+  font-weight: 700;
+}
+
+.seg-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tac-accent);
 }
 
 .seg-hint {
   font-size: var(--fs-xs);
-  color: var(--c-text-3);
+  color: var(--tac-text-3);
   font-weight: 400;
 }
 
