@@ -18,16 +18,16 @@
 
 ---
 
-## 当前状态（2026-12-04 · 每次会话结束更新这一段）
+## 当前状态（2026-12-16 · 每次会话结束更新这一段）
 
 | 项 | 值 |
 |---|---|
-| 阶段 | **v0.5 外观线**：`docs/dev/视觉密度与焦点-2026-12-03.md` 的减法已随 v0.5.0 发布；v0.5.1 把四个原语换成弹簧动效组件。旧原语 `ui/Button.vue` / `Dialog.vue` / `Tabs.vue` / `Skeleton.vue` **当前零引用、文件仍在**，用户确认效果后再删 |
+| 阶段 | **v0.5 外观线**：v0.5.10 已发布（批量处理、手机端底栏/横屏、设置与更新控制台外观）。旧原语 `ui/Button.vue` / `Dialog.vue` / `Tabs.vue` / `Skeleton.vue` 仍零引用、文件仍在 |
 | 功能基线 | M11 已完成（v0.3 三层：识别 / 试卷 / 原件呈现）。里程碑台账在 `执行计划-v0.3-M9-M11.md` §9，各里程碑细节在 `milestones/` |
-| 版本 | **0.5.1**（**五处**一致：`pyproject` / `app/version.py` / 两个 `package.json` / README 徽标；`tools/bump_version.py --check`） |
-| 发布 | 最新 Release **`v0.5.1`**（2026-12-04，`Cairn-0.5.1-setup.exe` 184,552,675 B，sha256 `5fb17048…`，tag 指 `dfb4bd7`，`/releases/latest` 指向它、已进更新通道）。历史：v0.5.0 / v0.4.0 / v0.3.8 / v0.3.7 / v0.3.5 / v0.3.3 / v0.3.2 / v0.3.1 / v0.3.0 / v0.3.0-alpha.1 / v0.2.x |
-| 最近验收 | 2026-12-04（v0.5.1 发版前）：eslint 干净 · build 5.08 s（主包 624.64 kB / gzip 218.40 kB）· `verify_m7` 99/99 · `verify_m11` 61/61 · `pytest` 38/38 · `verify_pool` 23/23 · `verify_backup` 33/33 · `check_motion_tokens` 全过 · `doc_check --strict` 0 FAIL / 0 WARN · `bump_version --check` 五处 0.5.1 · 真实界面替换验收 41 项全绿 · 包内冒烟 `/api/version` = 0.5.1 / `dfb4bd7`，worker mjs 为 `text/javascript`，`cairn-demo` 与 `motion-lab` 在包内均为 0 |
-| 下一件事 | 等用户确认弹簧动效的观感后删掉四个零引用旧原语；`check_motion_tokens.py` 的断言范围在接入更多弹簧组件前要单独评估（弹簧不写 CSS transition，天然不在它范围内） |
+| 版本 | **0.5.10**（**五处**一致：`pyproject` / `app/version.py` / 两个 `package.json` / README 徽标；`tools/bump_version.py --check`） |
+| 发布 | 最新 Release **`v0.5.10`**（2026-12-16，`Cairn-0.5.10-setup.exe` 186,748,693 B，sha256 `23a4f52a…`，tag 指 `1fc520f`，含 from-0.5.8 / from-0.5.9 两个更新包，`/releases/latest` 指向它）。历史：v0.5.9 / v0.5.8 / v0.5.7 / v0.5.6 / v0.5.5 / v0.5.4 / v0.5.3 / v0.5.2 / v0.5.1 / v0.5.0 / v0.4.0 / v0.3.x / v0.2.x |
+| 最近验收 | 2026-12-16（v0.5.10 发版前）：eslint 干净 · build 通过（dist 无 `cairn-demo`）· `verify_m7` 99/99 · `doc_check --strict` 0 FAIL / 0 WARN · `bump_version --check` 五处 0.5.10 · CI 在 `539dd0b` / `1fc520f` 均绿 · 包内冒烟 `/api/version` = 0.5.10 / `1fc520f`，worker mjs 为 `text/javascript`，`cairn-demo` 0 处 · 两份补丁实测装完成 0.5.10 / `1fc520f` |
+| 下一件事 | 看用户对新版设置/更新界面与手机端的反馈；其它页面（错题本、任务中心、历史、练习）的批量界面已在 v0.5.10 上线 |
 | 在线演示 | <https://chenyiming-aaa.github.io/Cairn-StudyKB/> —— `VITE_DEMO=1` 静态演示，`pages.yml` 随 main 自动重建；**仓库必须 Public**（免费账号私有仓库不支持 Pages） |
 | 许可证 | MIT（`LICENSE`） |
 | 台账 | 本文件只留「当前状态 + 归档索引 + 2026-11-17 起的条目」。M4–M11 在 `archive/HANDOFF-2026-11-07至11-14.md`，M0–M3 在 `archive/HANDOFF-2026-11-05至11-07.md` |
@@ -568,3 +568,17 @@ console 无错误。真实 4.6 MB 库 VACUUM 后 4.1 MB。
 
 **下一会话第一件事**
 > 回批 6 剩余三组单测（organizer 失败码 / `review.next_interval` 边界 / `exam.commit` 回滚），然后批 7 P2。
+
+## 2026-12-16 · v0.5.10 发版（批量处理、手机端、设置与更新外观）
+
+**完成**
+- 版本五处 0.5.10 在 `6565df3` 已同步；发版前提交 `1fc520f` 收口 README（下载链接 `Cairn-0.5.10-setup.exe`、变更记录合并为正式发布口径、升级路径改为「设置 → 关于与更新 → 检查与更新」）。
+- 打包：`frontend` build（dist 无 `cairn-demo`）→ `PyInstaller`（`SOURCE_DATE_EPOCH=1797397929`，输出 `backend/build/dist`，`_build_info.COMMIT=1fc520f`）→ `desktop npm run dist -- --config.directories.output=release-v0.5.10`。
+- 三件产物：`Cairn-0.5.10-setup.exe` 186,748,693 B（186.7 MB，sha256 `23a4f52a…`）；`from-0.5.8` 24,950,452 B（25.0 MB）；`from-0.5.9` 24,949,670 B（24.9 MB）。各带 `.sha256`。
+- 补丁实测：分别装进 0.5.8 / 0.5.9 的 `win-unpacked` 临时副本，3.2 s / 3.0 s，文件 1723，缺 0 / 多 0 / 不同仅 `Cairn.exe`，起包内后端 `/api/version` = 0.5.10 / `1fc520f`。
+- 发版前验收：lint/build、`verify_m7` 99/99、`doc_check --strict`、`bump_version --check`、包内冒烟（`/api/version`、`/`、cmap、mjs MIME 为 `text/javascript`、css 为 `text/css`）。
+- tag `v0.5.10`（annotated）指 `1fc520f` 并已推送；GitHub Release `v0.5.10 · 批量处理，手机端成形` 已 `--latest`，6 个附件齐全；底稿 `docs/dev/release-notes-v0.5.10.md` 在本提交（tag 之后）。
+
+**口径**
+- Release 正文 7 条（≤13 字），顺序改→新增；「页面转场重叠淡化」不单列，留在维护者备注。
+- 接口新增 4 条批量端点（复习批量判对错、任务批量重试、学习页批量打包下载/删除），接口契约登记 77 → 81；无表结构变更、无迁移。
