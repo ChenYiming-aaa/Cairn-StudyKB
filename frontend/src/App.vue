@@ -1,13 +1,14 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, friendlyMessage } from './api/client'
+import AccountDialog from './components/AccountDialog.vue'
 import IngestPanel from './components/IngestPanel.vue'
-import RailToggle from './components/RailToggle.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import Icon from './ui/Icon.vue'
 import MobileTabBar from './ui/MobileTabBar.vue'
+import { useAccount } from './composables/useAccount'
 import { installResponsiveLayout, useLayout } from './composables/useLayout'
 import { useImmersive } from './composables/useImmersive'
 import { useMobile } from './composables/useMobile'
@@ -32,7 +33,9 @@ const {
 } = useUi()
 // 主题（T6.7）：localStorage 已经在 theme-boot.js 里上过一次，这里用后端的真源对齐
 const { load: loadSettings } = useSettings()
-const { adopt: adoptAppearance, fontSize: themeFontSize } = useTheme()
+// 账号（v7）：顶栏入口 + 启动时恢复登录态（有令牌就确认并同步本机阅读记录）
+const { user: accountUser, openAccount, init: initAccount } = useAccount()
+const { adopt: adoptAppearance } = useTheme()
 // T7.0：Ctrl+B 收左栏，Ctrl+Shift+B 收条目列表（T7.2 起列表按钮在顶栏）
 const { toggle, isPanelCollapsed, setPanel } = useLayout()
 // T7.4：任务挪到右侧图标组，角标是「未完成」（排队 + 进行中）
@@ -42,19 +45,17 @@ const { watchNow } = useComponentInstall()
 
 const backend = ref('checking')
 const toastStack = ref(null)
-// 顶栏导航的滑动指示条：量当前选中项的位置，切换时用 transform 滑过去
-const navRef = ref(null)
-const navRail = ref({ x: 0, width: 0, ready: false })
-// 「列表」折叠按钮只在有条目列表的页面出现（知识库），别的页面按它没意义
-const hasList = computed(() => route.path === '/')
 // 静态演示版（github.io）：数据是抓下来的 fixture，生成类操作会返回 DEMO_OFFLINE。
 // 正式构建里 VITE_DEMO 未设，这个常量恒为 false，整块提示被摇掉。
 const isDemo = import.meta.env.VITE_DEMO === '1'
 let uninstallResponsive = null
 
-/** 顶栏连接状态的可读文案（与图标一起构成「不只是颜色」的状态表达） */
-const connText = computed(() =>
-  backend.value === 'ok' ? '已连接' : backend.value === 'down' ? '未连接' : '连接中'
+/**
+ * 顶栏连接状态（v0.7 收口）：只留一枚状态图标，文字进 title 与可访问名称。
+ * 改前是「图标 + 已连接」占一段字位，和右侧动作按钮抢宽度；状态不该是第三块按钮。
+ */
+const connLabel = computed(() =>
+  backend.value === 'ok' ? '服务已连接' : backend.value === 'down' ? '服务未连接' : '正在检查服务连接'
 )
 
 /**
@@ -64,6 +65,25 @@ const connText = computed(() =>
  * 用户就失去了位置感。名字取路由 `meta.title`，找不到时退回品牌名。
  */
 const pageTitle = computed(() => route.meta?.title || 'Cairn')
+
+/**
+ * 手机档「更多」菜单（2026-12-19）：顶栏原来并排四颗图标（任务 / 采集 / 账户 / 设置），
+ * 三个纯图标入口既认不出也抢注意力。现在顶栏只留页名、采集与「更多」，
+ * 任务中心 / 账户 / 设置收进带文字的菜单 —— 同一屏仍然只突出一个主动作。
+ */
+const moreOpen = ref(false)
+function goTasks() {
+  moreOpen.value = false
+  router.push('/tasks')
+}
+function goAccount() {
+  moreOpen.value = false
+  openAccount()
+}
+function goSettings() {
+  moreOpen.value = false
+  openSettings()
+}
 
 // 沉浸模式（答题中）：底部导航收起，底部留一条 20px 的拉手把它叫回来
 const {
@@ -102,6 +122,11 @@ function isTyping(target) {
 }
 
 function onKeydown(event) {
+  if (event.key === 'Escape' && moreOpen.value) {
+    moreOpen.value = false
+    document.querySelector('.m-more-btn')?.focus()
+    return
+  }
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return
   if (isTyping(event.target)) return
   const key = String(event.key).toLowerCase()
@@ -114,27 +139,6 @@ function onKeydown(event) {
   if (key === 'h' && route.path === '/ask') {
     event.preventDefault()
     setPanel('chat', !isPanelCollapsed('chat'))
-  }
-}
-
-/**
- * 量选中导航项的位置（相对 .nav），给滑动指示条用。
- *
- * 为什么不靠 CSS：五个 router-link 宽度不同，用 `::after` 只能让每项各长一条自己的线，
- * 切换时是「这条消失、那条出现」，看着像跳。改成一条绝对定位的条子滑过去，
- * 与详情页页签是同一个手感。内缩取该项的实际 padding，与原来的 `::after` 对齐。
- */
-function measureNav() {
-  const el = navRef.value?.querySelector('.nav-item.on')
-  if (!el) {
-    navRail.value = { x: 0, width: 0, ready: false }
-    return
-  }
-  const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0
-  navRail.value = {
-    x: el.offsetLeft + pad,
-    width: Math.max(0, el.offsetWidth - pad * 2),
-    ready: true,
   }
 }
 
@@ -161,6 +165,9 @@ onMounted(async () => {
   // T7.4：任务角标先对齐一次，之后靠 refreshTick / 切页 / 有未完成时的轮询更新
   refreshTasks()
 
+  // v7：恢复账号登录态（401 会在内部清掉本地令牌）；不阻塞首屏
+  initAccount()
+
   // 6-4：如果上一轮有组件没下完（或重启前正在装），从这里接管轮询；
   // 没在装就只问一次，不常驻
   watchNow()
@@ -169,34 +176,19 @@ onMounted(async () => {
   // 窗口 < 1200 自动收左栏（用户自己动过就不再抢方向盘）
   uninstallResponsive = installResponsiveLayout()
 
-  // 指示条：首次渲染只定位、不播放；字体晚到会让导航项变宽，得再量一次
-  nextTick(measureNav)
-  window.addEventListener('resize', measureNav)
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
-    document.fonts.ready.then(measureNav).catch(() => {})
-  }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
-  window.removeEventListener('resize', measureNav)
   if (uninstallResponsive) uninstallResponsive()
 })
 
-// 切页时把指示条滑到新位置（等 DOM 的 .on 换过去再量）
-watch(() => route.path, () => nextTick(measureNav))
-
-// 断点切换：手机档整组导航是 v-if 摘掉的，回到桌面时它刚挂回来还没有宽度，
-// 靠 resize 那一次量会量到 null。等 DOM 落定再量一遍。
-watch(isMobile, () => nextTick(measureNav))
-
-// 字号档位变化不触发 resize，但顶栏导航的文字宽度全变了 ——
-// 不重测的话那条 2px 指示线停在旧位置上（与 AnimatedTabs 同一个毛病）
-watch(themeFontSize, () => nextTick(measureNav))
-
 // 采集/整理落库、切页之后都可能有新任务进来，这两种时机顺手对齐角标
 watch(refreshTick, refreshTasks)
-watch(() => route.path, refreshTasks)
+watch(() => route.path, () => {
+  moreOpen.value = false
+  refreshTasks()
+})
 
 // 有提示才把通知区放进顶层，最后一条消失就收起来：
 // 常开的 popover 会一直占着顶层，且空容器在顶层没有意义
@@ -245,14 +237,6 @@ function onOpen(itemId) {
   openItem(itemId)
 }
 
-/**
- * 手机档要不要把顶栏那颗「采集」让给页面。
- *
- * 知识库页自己在工具条上有一颗带字的「采集」，同一屏再放一颗顶栏的是重复；
- * 其余几页（检索 / 导出 / 练习 / 复习 / 任务 / 仪表盘）没有自己的入口，
- * 顶栏这颗就得留着 —— 否则在那些页上「采集」这个主操作直接消失。
- */
-const hideCollect = computed(() => isMobile.value && route.path === '/')
 </script>
 
 <template>
@@ -263,222 +247,435 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
       'is-immersive-open': immersiveWanted && !tabbarTucked,
     }"
   >
-    <header class="topbar">
-      <div class="brand">
-        <img class="brand-mark" src="/logo.svg" alt="" width="22" height="22" />
-        <span class="brand-name">Cairn</span>
-      </div>
+    <!-- 桌面导航轨（v0.7，画板 09/10）：64px 竖排，品牌标在最上；一级入口五个；
+         底部是「今日 / 任务 / 采集 / 账户 / 设置」工具组。
+         它替代了原来 52px 横顶栏 —— 一屏只留一个主角，导航安静待在左侧。 -->
+    <aside v-if="!isMobile" class="rail" aria-label="主导航">
+      <router-link to="/" class="rail-brand" aria-label="Cairn：回知识库">
+        <img src="/logo.svg" alt="" width="36" height="36" />
+      </router-link>
 
-      <!-- 手机档：品牌标之后是当前页名（导航在底部，这一行是唯一的位置提示） -->
-      <span v-if="isMobile" class="m-title">{{ pageTitle }}</span>
-
-      <!-- 桌面：五个入口。手机档整组交给底部导航，这里不渲染 ——
-           只藏起来的话，读屏与 Tab 键仍会撞上一排看不见的链接 -->
-      <nav v-if="!isMobile" ref="navRef" class="nav" aria-label="主导航">
-        <router-link to="/" class="nav-item" exact-active-class="on">
-          <Icon name="library" :size="16" />
+      <nav class="rail-nav" aria-label="主导航">
+        <router-link to="/" class="rail-item" exact-active-class="on">
+          <Icon name="library" :size="20" />
           <span>知识库</span>
         </router-link>
-        <router-link to="/ask" class="nav-item" active-class="on">
-          <Icon name="search" :size="16" />
+        <router-link to="/ask" class="rail-item" active-class="on">
+          <Icon name="search" :size="20" />
           <span>检索</span>
         </router-link>
-        <!-- 「导出」而不是「学习」：这一页做的是把几条内容装订成一份离线文件，
-             不是「在这里学」——叫「学习」会让用户点进来找一个不存在的学习流程。
-             页面标题仍是「学习页」，那是产物名（文案规范 §1 术语表） -->
-        <router-link to="/pages" class="nav-item" active-class="on">
-          <Icon name="export" :size="16" />
+        <router-link to="/pages" class="rail-item" active-class="on">
+          <Icon name="export" :size="20" />
           <span>导出</span>
         </router-link>
-        <router-link to="/practice" class="nav-item" active-class="on">
-          <Icon name="practice" :size="16" />
+        <router-link to="/practice" class="rail-item" active-class="on">
+          <Icon name="practice" :size="20" />
           <span>练习</span>
         </router-link>
-        <router-link to="/review" class="nav-item" active-class="on">
-          <Icon name="review" :size="16" />
+        <router-link to="/review" class="rail-item" active-class="on">
+          <Icon name="review" :size="20" />
           <span>复习</span>
         </router-link>
-        <!-- 试用（只在演示站注册）：用自己的 Key 真跑一遍整理 / 追问 / 出题 -->
-        <router-link v-if="isDemo" to="/try" class="nav-item" active-class="on">
-          <Icon name="play" :size="16" />
+        <router-link v-if="isDemo" to="/try" class="rail-item" active-class="on">
+          <Icon name="play" :size="20" />
           <span>试用</span>
         </router-link>
-
-        <!-- 选中指示条：绝对定位的装饰层，位置由测量驱动，切换时滑过去 -->
-        <span
-          v-if="navRail.ready"
-          class="nav-rail"
-          aria-hidden="true"
-          :style="{ transform: `translateX(${navRail.x}px)`, width: `${navRail.width}px` }"
-        />
       </nav>
 
-      <!-- 布局开关（T7.0 / T7.2）：控制的是「这一页看哪几栏」，不是「去哪个页面」。
-           以前它们裸着夹在品牌和导航之间，两个无字图标既抢了品牌的位置，又像导航的
-           前两项。现在收到导航末尾、用一条竖线隔开：**导航的位置因此完全由品牌决定**，
-           切页时开关整组出现/消失也不会推动导航（它后面的空白 spacer 吸收掉）。
-           两栏都只在知识库页存在，别的页面不显示。 -->
-      <template v-if="hasList && !isMobile">
-        <span class="topbar-sep" aria-hidden="true" />
-        <div class="layout-tools">
-          <RailToggle target="sidebar" />
-          <RailToggle target="list" />
-        </div>
-      </template>
+      <div class="rail-spacer" />
 
-      <div class="topbar-spacer" />
-
-      <!-- 待配置（T5.7）：只在缺 Key / 缺 ffmpeg 时出现，配好就消失 -->
-      <button
-        v-if="envBlocking.length"
-        class="env-flag"
-        type="button"
-        title="还有一项没配好，点了去补"
-        aria-label="还差一步，点了去补"
-        @click="router.push('/setup')"
-      >
-        <Icon name="alert" :size="16" />
-        <span class="env-flag-text">还差一步</span>
-      </button>
-
-      <!-- 右侧分两段（T7.4）：先「现在怎么样」——连接状态；再「能做什么」——
-           任务 · 采集 · 设置。中间一条竖线，状态不再混在按钮堆里。
-           （「专注」计时器 2026-11-17 移除，见 docs/dev/功能价值审计-2026-11-17.md） -->
-      <span class="conn" :class="backend" :title="backend === 'ok' ? '服务已连接' : '服务未连接'">
-        <Icon name="signal" :size="16" />
-        <span class="conn-text">{{ connText }}</span>
-      </span>
-
-      <span class="topbar-sep" aria-hidden="true" />
-
-      <!-- 任务（T7.4）：从导航挪过来，角标是未完成数量；仪表盘入口在知识库的「今日」条 -->
-      <button
-        class="nav-action"
-        type="button"
-        title="任务中心：采集和整理跑到哪了"
-        aria-label="任务"
-        @click="router.push('/tasks')"
-      >
-        <Icon name="tasks" :size="16" />
-        <span>任务</span>
-        <span v-if="activeTasks" class="task-count" :aria-label="`${activeTasks} 项未完成`">
-          {{ activeTasks }}
+      <div class="rail-tools">
+        <router-link
+          to="/dashboard"
+          class="rail-item"
+          active-class="on"
+          title="今日：待整理、待复习与学习节奏"
+          aria-label="今日"
+        >
+          <Icon name="today" :size="20" />
+          <span>今日</span>
+        </router-link>
+        <router-link
+          to="/tasks"
+          class="rail-item"
+          active-class="on"
+          title="任务中心：采集和整理跑到哪了"
+          aria-label="任务"
+        >
+          <Icon name="tasks" :size="20" />
+          <span>任务</span>
+          <span v-if="activeTasks" class="rail-badge">{{ activeTasks }}</span>
+        </router-link>
+        <button
+          class="rail-item"
+          type="button"
+          title="采集内容"
+          aria-label="采集内容"
+          @click="openPaste()"
+        >
+          <Icon name="plus" :size="20" />
+          <span>采集</span>
+        </button>
+        <button
+          v-if="envBlocking.length"
+          class="rail-item rail-env"
+          type="button"
+          title="还有一项没配好，点了去补"
+          aria-label="还差一步，点了去补"
+          @click="router.push('/setup')"
+        >
+          <Icon name="alert" :size="20" />
+          <span>待配置</span>
+        </button>
+        <button
+          class="rail-item acct-entry"
+          :class="{ 'has-account': Boolean(accountUser) }"
+          type="button"
+          :title="accountUser ? `账户：${accountUser.account}` : '登录或注册：跨设备同步阅读记录'"
+          :aria-label="accountUser ? `账户：${accountUser.account}` : '登录或注册'"
+          @click="openAccount()"
+        >
+          <Icon name="user" :size="20" />
+          <span>账户</span>
+          <i v-if="accountUser" class="acct-dot" aria-hidden="true" />
+        </button>
+        <span class="rail-conn" :class="backend" role="img" :title="connLabel" :aria-label="connLabel">
+          <Icon name="signal" :size="14" />
         </span>
-      </button>
-
-      <!-- aria-label 与可见文字一致：窄窗（<1180）会把文字收掉，没有它按钮就没有可访问名称 -->
-      <button
-        v-if="!hideCollect"
-        class="nav-action nav-action-primary"
-        type="button"
-        aria-label="采集内容"
-        @click="openPaste()"
-      >
-        <Icon name="plus" :size="16" />
-        <span>采集内容</span>
-      </button>
-
-      <!-- 设置入口（T6.5）：模态窗口，不新增路由；齿轮固定放最后 -->
-      <button
-        class="nav-icon"
-        type="button"
-        title="设置：模型、外观、下载、关于"
-        aria-label="设置"
-        @click="openSettings()"
-      >
-        <Icon name="settings" :size="20" />
-      </button>
-    </header>
-
-    <!-- 页面切换（手机档）：进出**重叠**淡化 + 4px 位移。
-         早先是 `mode="out-in"`（先淡出 110ms 再淡入 180ms），实测点一下到新页稳定
-         要 484ms、连点三个页签 866ms —— 导航已经跳到新格，内容还在路上。改成默认
-         的同时进行：离场那位改绝对定位（`.page-host` 提供定位父级），新页立刻开始
-         淡入，总时长就是较长的那个 180ms。
-         桌面不加过渡 —— 那里的页面各自带内部滚动容器，整页做位移会让长文阅读
-         在切页时「跟着滑一下」；`page-off` 没有定义任何类，等于无过渡。
-         这里**只有一个 `<Transition>`**：早先是 `<Transition v-if>` + `<component v-else>`，
-         两个分支是不同的 vnode 类型，跨 899px 断点（iPad 竖↔横）会把整页卸载重挂，
-         草稿、滚动位置、开关状态全丢。 -->
-    <div class="page-host">
-      <router-view v-slot="{ Component }">
-        <Transition :name="isMobile ? 'page' : 'page-off'">
-          <component :is="Component" :key="route.path" />
-        </Transition>
-      </router-view>
-    </div>
-
-    <!-- 底部导航：只在手机档挂载（不是隐藏）。桌面上它根本不存在，
-         所以也没有「Tab 键穿过一排看不见的链接」的问题 -->
-    <MobileTabBar v-if="isMobile" />
-
-    <!-- 沉浸模式的拉手（答题时）：导航收起后，这条 20px 的窄边是**唯一**的入口。
-         没有它，用户会认为导航消失了、这一页退不出去 —— 所以它不是可有可无的装饰。
-         上滑或点一下都能唤出；唤出后 4.5s 自己收回。 -->
-    <button
-      v-if="isMobile && immersiveWanted"
-      class="m-grab"
-      :class="{ 'is-lifted': !tabbarTucked }"
-      type="button"
-      aria-label="显示底部导航"
-      @click="revealTabbar"
-      @touchstart.passive="onGrabStart"
-      @touchmove.passive="onGrabMove"
-      @touchend="grabStartY = 0"
-    >
-      <span class="m-grab-pill" aria-hidden="true" />
-      <span v-if="immersiveHint" class="m-grab-hint">上滑显示导航</span>
-    </button>
-
-    <SettingsDialog />
-
-    <IngestPanel
-      :open="pasteOpen"
-      :seed="pasteSeed"
-      @close="closePaste()"
-      @created="onCreated"
-      @existing="onExisting"
-      @ingested="onIngested"
-      @uploaded="requestRefresh"
-      @open="onOpen"
-    />
-
-    <!-- 通知条：`popover="manual"` 把它放进顶层，否则会掉在模态遮罩下面（层叠上下文里 z-index
-         已经管不了顶层元素了）。manual 而非 auto：点别处不该把还没读到的提示关掉。 -->
-    <div
-      ref="toastStack"
-      class="toast-stack"
-      popover="manual"
-      role="region"
-      aria-label="操作结果"
-      aria-live="polite"
-    >
-      <div
-        v-for="item in toasts"
-        :key="item.id"
-        class="toast"
-        :class="item.kind"
-        @click="dismiss(item.id)"
-      >
-        <Icon :name="TOAST_ICON[item.kind] || 'info'" :size="16" />
-        <span class="toast-text">{{ item.message }}</span>
+        <button
+          class="rail-item"
+          type="button"
+          title="设置：模型、外观、下载、关于"
+          aria-label="设置"
+          @click="openSettings()"
+        >
+          <Icon name="settings" :size="20" />
+          <span>设置</span>
+        </button>
       </div>
-    </div>
+    </aside>
 
-    <!-- 静态演示横幅：常驻，不参与布局，避免遮挡内容 -->
-    <div v-if="isDemo" class="demo-bar">
-      <b>演示模式</b>
-      <span>这里的内容是预先准备好的，不能新增或生成。</span>
-      <router-link to="/try" class="demo-cta">用自己的 Key 真跑一遍</router-link>
-      <span class="demo-sep">·</span>
-      <a href="https://github.com/ChenYiming-aaa/Cairn-StudyKB/releases" target="_blank" rel="noreferrer">
-        下载桌面版
-      </a>
+    <div class="shell-main">
+      <!-- 手机档顶栏（≤899px）：品牌 + 页名 + 动作；导航整组交给底部五格 -->
+      <header v-if="isMobile" class="topbar">
+        <div class="brand">
+          <img class="brand-mark" src="/logo.svg" alt="" width="22" height="22" />
+          <span class="brand-name">Cairn</span>
+        </div>
+
+        <span class="m-title">{{ pageTitle }}</span>
+
+        <div class="topbar-spacer" />
+
+        <button
+          v-if="envBlocking.length"
+          class="env-flag"
+          type="button"
+          title="还有一项没配好，点了去补"
+          aria-label="还差一步，点了去补"
+          @click="router.push('/setup')"
+        >
+          <Icon name="alert" :size="16" />
+          <span class="env-flag-text">还差一步</span>
+        </button>
+
+        <button
+          class="nav-action nav-action-outline"
+          type="button"
+          aria-label="采集内容"
+          @click="moreOpen = false; openPaste()"
+        >
+          <Icon name="plus" :size="16" />
+          <span>采集内容</span>
+        </button>
+
+        <!-- 任务 / 账户 / 设置收进「更多」：图标带文字，少三颗纯图标 -->
+        <button
+          v-if="moreOpen"
+          class="m-more-scrim"
+          type="button"
+          tabindex="-1"
+          aria-label="关闭菜单"
+          @click="moreOpen = false"
+        />
+        <div class="m-more">
+          <button
+            class="nav-icon m-more-btn"
+            type="button"
+            aria-haspopup="menu"
+            :aria-expanded="moreOpen"
+            aria-label="更多"
+            @click="moreOpen = !moreOpen"
+          >
+            <Icon name="more" :size="20" />
+            <i v-if="activeTasks" class="m-more-dot" aria-hidden="true" />
+          </button>
+
+          <Transition name="m-more">
+            <div v-if="moreOpen" class="m-more-panel" role="menu" aria-label="更多">
+              <button class="m-more-item" type="button" role="menuitem" @click="goTasks">
+                <Icon name="tasks" :size="18" />
+                <span>任务中心</span>
+                <span v-if="activeTasks" class="task-count">{{ activeTasks }}</span>
+              </button>
+              <button
+                class="m-more-item acct-entry"
+                :class="{ 'has-account': Boolean(accountUser) }"
+                type="button"
+                role="menuitem"
+                :title="accountUser ? `账户：${accountUser.account}` : '登录或注册：跨设备同步阅读记录'"
+                :aria-label="accountUser ? `账户：${accountUser.account}` : '登录或注册'"
+                @click="goAccount"
+              >
+                <Icon name="user" :size="18" />
+                <span>账户</span>
+                <i v-if="accountUser" class="acct-dot" aria-hidden="true" />
+              </button>
+              <button class="m-more-item" type="button" role="menuitem" @click="goSettings">
+                <Icon name="settings" :size="18" />
+                <span>设置</span>
+              </button>
+            </div>
+          </Transition>
+        </div>
+      </header>
+
+      <div class="page-host">
+        <router-view v-slot="{ Component }">
+          <Transition :name="isMobile ? 'page' : 'page-off'">
+            <component :is="Component" :key="route.path" />
+          </Transition>
+        </router-view>
+      </div>
+
+      <!-- 底部导航：只在手机档挂载（不是隐藏）。桌面上它根本不存在，
+           所以也没有「Tab 键穿过一排看不见的链接」的问题 -->
+      <MobileTabBar v-if="isMobile" />
+
+      <!-- 沉浸模式的拉手（答题时）：导航收起后，这条 20px 的窄边是**唯一**的入口。 -->
+      <button
+        v-if="isMobile && immersiveWanted"
+        class="m-grab"
+        :class="{ 'is-lifted': !tabbarTucked }"
+        type="button"
+        aria-label="显示底部导航"
+        @click="revealTabbar"
+        @touchstart.passive="onGrabStart"
+        @touchmove.passive="onGrabMove"
+        @touchend="grabStartY = 0"
+      >
+        <span class="m-grab-pill" aria-hidden="true" />
+        <span v-if="immersiveHint" class="m-grab-hint">上滑显示导航</span>
+      </button>
+
+      <SettingsDialog />
+      <AccountDialog />
+
+      <IngestPanel
+        :open="pasteOpen"
+        :seed="pasteSeed"
+        @close="closePaste()"
+        @created="onCreated"
+        @existing="onExisting"
+        @ingested="onIngested"
+        @uploaded="requestRefresh"
+        @open="onOpen"
+      />
+
+      <div
+        ref="toastStack"
+        class="toast-stack"
+        popover="manual"
+        role="region"
+        aria-label="操作结果"
+        aria-live="polite"
+      >
+        <div
+          v-for="item in toasts"
+          :key="item.id"
+          class="toast"
+          :class="item.kind"
+          @click="dismiss(item.id)"
+        >
+          <Icon :name="TOAST_ICON[item.kind] || 'info'" :size="16" />
+          <span class="toast-text">{{ item.message }}</span>
+        </div>
+      </div>
+
+      <!-- 静态演示横幅：常驻，不参与布局，避免遮挡内容 -->
+      <div v-if="isDemo" class="demo-bar">
+        <b>演示模式</b>
+        <span>这里的内容是预先准备好的，不能新增或生成。</span>
+        <router-link to="/try" class="demo-cta">用自己的 Key 真跑一遍</router-link>
+        <span class="demo-sep">·</span>
+        <a href="https://github.com/ChenYiming-aaa/Cairn-StudyKB/releases" target="_blank" rel="noreferrer">
+          下载桌面版
+        </a>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* ══ 桌面导航轨（64px）══
+   替代原 52px 横顶栏：品牌标在上，五个一级入口竖排，底部是工具组。
+   选中态 = 主色柔底胶囊 + 左侧 3px 主色竖条 + 加粗（不只靠颜色）。 */
+.rail {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 0 10px;
+  background: var(--c-bg-1);
+  border-right: 1px solid var(--c-border);
+  z-index: 50;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+.rail-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  flex: none;
+}
+
+.rail-brand img {
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+
+.rail-brand:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.rail-nav,
+.rail-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.rail-spacer {
+  flex: 1 1 auto;
+  min-height: var(--space-2);
+}
+
+.rail-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 56px;
+  min-height: 46px;
+  padding: 5px 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--c-text-2);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.rail-item:hover {
+  background: var(--c-bg-2);
+  color: var(--c-text-1);
+}
+
+.rail-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.rail-item.on {
+  background: var(--c-primary-soft);
+  color: var(--c-primary-ink);
+  font-weight: 600;
+}
+
+.rail-item.on::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--c-primary);
+}
+
+.rail-badge {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-env {
+  color: var(--c-warning-ink);
+}
+
+.rail-conn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 20px;
+  color: var(--c-text-3);
+  flex: none;
+}
+
+.rail-conn.ok {
+  color: var(--c-success-ink);
+}
+
+.rail-conn.down {
+  color: var(--c-danger-ink);
+}
+
+.rail-conn.checking .icon {
+  animation: conn-breathe 1.6s ease-in-out infinite;
+}
+
+.rail .acct-dot {
+  right: 8px;
+  top: 7px;
+  bottom: auto;
+  box-shadow: 0 0 0 2px var(--c-bg-1);
+}
+
 /* ── 顶栏 ──
    52px 高度不变（useLayout 与各页面的 scroll-margin 都依赖 --h-topbar）。
    层级靠「字重 + 图标 + 间距」建立，不靠加边框。
@@ -595,18 +792,20 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
   color: var(--c-text-3);
 }
 
-/* 连接状态：图标承担「通/断」，文字退成说明。
-   原来是整条绿字，和右侧的采集主按钮同色系 —— 一屏出现两个绿块，
-   状态看起来也像个能点的按钮。 */
-.conn.ok {
-  color: var(--c-text-2);
+/* 连接状态（v0.7）：只剩一枚状态图标 + title / aria-label。
+   改前「图标 + 已连接」是一段常驻文字，和导航、动作按钮抢同一条顶栏；
+   状态是环境信息，不该读起来像第三个入口。 */
+.conn {
+  width: 24px;
+  height: 24px;
+  justify-content: center;
 }
 
 .conn.ok .icon {
   color: var(--c-success-ink);
 }
 
-.conn.down {
+.conn.down .icon {
   color: var(--c-danger-ink);
 }
 
@@ -657,21 +856,21 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
   box-shadow: var(--focus-ring);
 }
 
-/* 一屏唯一的主操作 */
-.nav-action-primary {
-  border-color: var(--c-primary);
-  background: var(--c-primary);
-  color: var(--c-on-primary);
+/* 采集入口：描边而非实心 —— 每屏唯一的实心主按钮让给正文里的主动作 */
+.nav-action-outline {
+  border-color: var(--c-border);
+  background: var(--c-bg-1);
+  color: var(--c-text-1);
 }
 
-.nav-action-primary:hover {
-  border-color: var(--c-primary-hover);
-  background: var(--c-primary-hover);
-  color: var(--c-on-primary);
+.nav-action-outline:hover {
+  border-color: var(--c-line-strong);
+  background: var(--c-bg-1);
+  color: var(--c-text-1);
 }
 
-.nav-action-primary:active {
-  transform: translateY(1px);
+.nav-action-outline:active {
+  background: var(--c-bg-2);
 }
 
 .task-count {
@@ -689,7 +888,7 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
 }
 
 /* 主按钮上的角标反过来用底色强调，避免两个同色块糊在一起 */
-.nav-action-primary .task-count {
+.nav-action-outline .task-count {
   background: var(--c-on-primary);
   color: var(--c-primary);
 }
@@ -719,6 +918,22 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
 .nav-icon:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+/* 账户入口：已登录时右下角一枚小圆点（形状 + 可访问名称里的账号名一起表达状态） */
+.acct-entry {
+  position: relative;
+}
+
+.acct-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c-primary);
+  box-shadow: 0 0 0 2px var(--c-bg-1);
 }
 
 /* 环境待配置：用警示色但保持低饱和，别把顶栏变成报警灯 */
@@ -873,10 +1088,6 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
     padding: 0 var(--space-4);
   }
 
-  .conn-text {
-    display: none;
-  }
-
   .nav-item {
     padding-left: var(--space-2);
     padding-right: var(--space-2);
@@ -901,7 +1112,7 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
     transition: none;
   }
 
-  .nav-action-primary:active {
+  .nav-action-outline:active {
     transform: none;
   }
 
@@ -916,9 +1127,118 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
    几何与安全区在 styles/mobile.css 里给，这里只管这一条顶栏内部怎么排。 */
 @media (max-width: 899px) {
   /* gap 必须在这里改：`.topbar` 的桌面间距是本组件 scoped 里写的（0,2,0），
-     styles/mobile.css 的裸类选择器压不过它 */
+     styles/mobile.css 的裸类选择器压不过它。
+     position + z-index 给「更多」菜单一层：遮罩盖页面，菜单盖遮罩。 */
   .topbar {
+    position: relative;
+    z-index: 60;
     gap: var(--space-1);
+  }
+
+  /* ── 更多菜单（任务 / 账户 / 设置）── */
+  .m-more {
+    position: relative;
+    z-index: 2;
+    display: flex;
+  }
+
+  .m-more-btn {
+    position: relative;
+  }
+
+  .m-more-dot {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--c-primary);
+    box-shadow: 0 0 0 2px var(--c-bg-1);
+  }
+
+  /* 透明遮罩：点菜单外任一处收起；顶栏留白在遮罩之上，仍能直接点「更多 / 采集」 */
+  .m-more-scrim {
+    position: fixed;
+    inset: var(--h-topbar) 0 0 0;
+    z-index: 1;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .m-more-panel {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 2;
+    min-width: 184px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-md);
+    background: var(--c-bg-1);
+    box-shadow: var(--shadow-md);
+  }
+
+  .m-more-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--c-text-1);
+    font-family: var(--font-ui);
+    font-size: var(--fs-md);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .m-more-item .icon {
+    flex: none;
+    color: var(--c-text-2);
+  }
+
+  .m-more-item:hover {
+    background: var(--c-bg-2);
+  }
+
+  .m-more-item:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring-inset);
+  }
+
+  .m-more-item .task-count {
+    margin-left: auto;
+  }
+
+  /* 登录小圆点：菜单行里从角落挪到行尾，和文字一排 */
+  .m-more-item .acct-dot {
+    position: static;
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-left: auto;
+    box-shadow: none;
+  }
+
+  .m-more-enter-active,
+  .m-more-leave-active {
+    transition:
+      opacity var(--dur-overlay) var(--ease-out),
+      transform var(--dur-overlay) var(--ease-out);
+  }
+
+  .m-more-enter-from,
+  .m-more-leave-to {
+    opacity: 0;
+    transform: translateY(-4px);
   }
 
   .brand-name {
@@ -950,7 +1270,7 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
   /* 采集在知识库页交给页面自己的工具条（那一颗带字，就在列表上方）；
      其余页面没有别的入口，这颗留着 —— 由 `hideCollect` 决定渲染不渲染，
      这里不再用 display 藏，免得读屏与 Tab 键撞上一个看不见的主操作。 */
-  .nav-action-primary {
+  .nav-action-outline {
     border-radius: 999px;
   }
 
@@ -1031,20 +1351,12 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
 /* 第一次进沉浸时的一句引导：浮在拉手上方，2.8s 后自己消失（pointer-events: none，
    不挡下面那颗「答完了」） */
 .m-grab-hint {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  /* 基础位移写在规则里，关键帧结束回落到它 —— 只靠关键帧的话，
-     动画一结束（fill-mode: backwards）会跳回左对齐 */
-  transform: translateX(-50%);
-  padding: 5px 10px;
-  border: 1px solid var(--c-border);
-  border-radius: 999px;
-  background: var(--c-bg-1);
-  box-shadow: var(--shadow-sm);
-  font-size: var(--fs-xs);
-  line-height: 1.4;
-  color: var(--c-text-2);
+  /* 与 20px 拉手同排（不再浮在上面压住提交按钮） */
+  position: static;
+  transform: none;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--c-text-3);
   white-space: nowrap;
   pointer-events: none;
   animation: m-grab-hint-in var(--dur-enter) var(--ease-out) backwards;
@@ -1053,12 +1365,19 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
 @keyframes m-grab-hint-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 6px);
   }
 
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+  }
+}
+
+@media (max-width: 899px) {
+  .m-grab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
   }
 }
 
@@ -1142,6 +1461,11 @@ const hideCollect = computed(() => isMobile.value && route.path === '/')
   .page-enter-from,
   .page-leave-to {
     transform: none;
+  }
+
+  .m-more-enter-active,
+  .m-more-leave-active {
+    transition: none;
   }
 }
 </style>

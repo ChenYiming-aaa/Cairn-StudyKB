@@ -31,10 +31,14 @@ const props = defineProps({
   canImportExam: { type: Boolean, default: false },
   examBlockedByRead: { type: Boolean, default: false },
   workspaces: { type: Array, default: () => [] },
+  // v0.7：概览入口「概览 x/y」（右侧抽屉默认关闭）
+  overviewLabel: { type: String, default: '' },
+  overviewOpen: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
   'organize', 'remove', 'practice', 'reocr', 'install-ocr', 'import-exam', 'move', 'title-saved',
+  'toggle-overview',
 ])
 
 const confirmOpen = ref(false)
@@ -115,6 +119,18 @@ function doRemove() {
     </div>
 
     <div class="dhead-actions">
+      <!-- 概览（v0.7）：不再常驻占一栏，收成这里的描边入口；抽屉默认关闭 -->
+      <Button
+        v-if="overviewLabel"
+        id="detail-overview-btn"
+        aria-controls="detail-overview"
+        :aria-expanded="overviewOpen"
+        @click="emit('toggle-overview')"
+      >
+        <Icon name="insight" :size="16" />
+        概览 {{ overviewLabel }}
+      </Button>
+
       <!-- 主操作随状态切换：没整理完时「整理」最重要，整理完「练这条」最重要 -->
       <Button
         v-if="item.status !== 'ready' && item.kind !== 'exam'"
@@ -132,7 +148,7 @@ function doRemove() {
         icon="practice"
         @click="emit('practice')"
       >
-        练这条
+        开始练习
       </Button>
 
       <!-- 次操作 -->
@@ -355,6 +371,29 @@ function doRemove() {
   .dhead-actions {
     max-width: none;
     justify-content: flex-start;
+  }
+}
+
+/* 手机档：主操作已由底部吸底条承担（画板 06），页头不再重复一颗实心按钮；
+   标签与工作区归到是管理信息，阅读时只留状态徽标（+ 原件读字 / 笔记手改这类提示），
+   否则标题下面两行小胶囊把正文压得只剩一屏的一半。 */
+@media (max-width: 899px) {
+  .dhead {
+    gap: var(--space-2);
+  }
+
+  .dhead-main {
+    gap: var(--space-1);
+  }
+
+  .dhead-actions .s-btn-primary {
+    display: none;
+  }
+
+  .chip-tag,
+  .chip-sep,
+  .ws-pick {
+    display: none;
   }
 }
 </style>

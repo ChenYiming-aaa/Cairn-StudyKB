@@ -92,8 +92,11 @@ async function save() {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-  font-size: var(--fs-xl);
+  font-family: var(--font-reading);
+  font-size: 28px;
   font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -104,8 +107,8 @@ async function save() {
 .title-input {
   flex: 1;
   min-width: 0;
-  font-family: inherit;
-  font-size: var(--fs-xl);
+  font-family: var(--font-reading);
+  font-size: 28px;
   font-weight: 600;
   color: var(--c-text-1);
   background: var(--c-bg-2);

@@ -12,19 +12,15 @@
  * 工作区在**状态快筛之上、分类之上**：它是用户自己的抽屉，与机器给的分类不是一个层级，
  * 所以中间有分隔线、字重也不一样。两者的筛选是叠加关系（某工作区里待整理的内容）。
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import Icon from '../ui/Icon.vue'
 import Skeleton from '../ui/Loading.vue'
 import CategorySection from './filters/CategorySection.vue'
-import SidebarRail from './filters/SidebarRail.vue'
 import StatusFilter from './filters/StatusFilter.vue'
 import TagCloud from './filters/TagCloud.vue'
 import WorkspaceBar from './filters/WorkspaceBar.vue'
-import RailToggle from './RailToggle.vue'
 import SidePanel from './SidePanel.vue'
-import { useLayout } from '../composables/useLayout'
-import { scrollBehavior } from '../utils/motion'
 
 const props = defineProps({
   // [{ name, count, tags: [{ name, count }] }]
@@ -42,8 +38,6 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
 })
 const emit = defineEmits(['select', 'status', 'ingest', 'workspace', 'workspaces-changed'])
-
-const { expand } = useLayout()
 
 const keyword = ref('')
 const catRef = ref(null)
@@ -102,28 +96,10 @@ function onSelect(payload) {
   emit('select', payload)
 }
 
-// ── 窄条（rail）：点图标先展开再落到对应视图 ──────────────
-function railAll() {
-  expand('sidebar')
-  onAll()
-}
-
-function railStatus(next) {
-  expand('sidebar')
-  onStatus(next)
-}
-
-function focusSection(which) {
-  expand('sidebar')
-  nextTick(() => {
-    const el = which === 'tag' ? tagRef.value : catRef.value
-    el?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
-  })
-}
 </script>
 
 <template>
-  <SidePanel target="sidebar" rail title="知识库导航">
+  <SidePanel target="sidebar" title="知识库导航">
     <div class="side-search">
       <div class="field">
         <input
@@ -192,17 +168,6 @@ function focusSection(which) {
       </template>
     </div>
 
-    <template #rail>
-      <RailToggle target="sidebar" />
-      <SidebarRail
-        :counts="counts"
-        :status="status"
-        :active="active"
-        @all="railAll"
-        @status="railStatus"
-        @section="focusSection"
-      />
-    </template>
   </SidePanel>
 </template>
 

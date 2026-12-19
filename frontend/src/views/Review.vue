@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, friendlyMessage } from '../api/client'
 import QuizRunner from '../components/QuizRunner.vue'
 import BulkTray from '../components/list/BulkTray.vue'
+import { useImmersive } from '../composables/useImmersive'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
 import AnimatedTabs from '../ui/AnimatedTabs.vue'
@@ -53,6 +54,42 @@ const wrongItems = ref([])
 
 const practicing = ref(false)
 const runKey = ref(0)
+const runProgress = ref({ index: 0, total: 0, answered: 0, phase: 'answering' })
+// 手机档：专注答题时收起底部导航（画板 06），只留 20px 拉手唤回
+const { setImmersive } = useImmersive()
+
+function onRunProgress(info) {
+  runProgress.value = info
+}
+
+/** 左路：退出本轮（退出按钮 / Esc / 手机顶栏「退出」都走这里） */
+function exitFocus() {
+  if (runProgress.value.phase === 'submitting') return
+  practicing.value = false
+  runQuestions.value = []
+  runProgress.value = { index: 0, total: 0, answered: 0, phase: 'answering' }
+  if (runSource.value === 'wrong') {
+    wrongItems.value = []
+    loadWrong()
+  } else {
+    loadDue()
+  }
+}
+
+watch(
+  practicing,
+  (on) => {
+    setImmersive(on)
+    if (typeof document !== 'undefined') {
+      document.body.classList.toggle('in-mobile-focus', Boolean(on))
+    }
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => {
+  setImmersive(false)
+  if (typeof document !== 'undefined') document.body.classList.remove('in-mobile-focus')
+})
 /**
  * 这一批题的**快照**（4-1 / 4-2）。
  *
@@ -278,7 +315,86 @@ onMounted(loadDue)
 </script>
 
 <template>
-  <div class="review">
+  <div class="review" :class="{ 'is-focus': practicing && runQuestions.length }">
+    <!-- ══ 复习专注舞台（v0.7 画板 05 / 06）：一题一屏，卡 680 + 侧栏 360 ══ -->
+    <template v-if="practicing && runQuestions.length">
+      <header class="focus-top">
+        <button class="focus-exit-m" type="button" aria-label="退出本轮" @click="exitFocus">
+          <Icon name="arrow-left" :size="16" />
+          <span>退出</span>
+        </button>
+        <span class="focus-crumb">复习 <span aria-hidden="true">/</span> 今日待复习</span>
+        <span class="focus-count-m">{{ runProgress.index + 1 }} / {{ runProgress.total }}</span>
+        <button class="btn btn-sm focus-exit" type="button" @click="exitFocus">退出本轮</button>
+      </header>
+
+      <div class="focus-progress">
+        <span class="focus-step">第 {{ runProgress.index + 1 }} 题 <span aria-hidden="true">/</span> 共 {{ runProgress.total }} 题</span>
+        <span class="focus-bar" aria-hidden="true">
+          <i :style="{ width: `${runProgress.total ? Math.round((runProgress.index / runProgress.total) * 100) : 0}%` }" />
+        </span>
+        <span class="focus-left">
+          还剩 {{ Math.max(0, runProgress.total - runProgress.index - 1) }} 题 · 约 {{ Math.max(1, Math.round(Math.max(0, runProgress.total - runProgress.index - 1) * 0.6)) }} 分钟
+        </span>
+      </div>
+
+      <div class="focus-grid" :class="{ 'is-result': runProgress.phase === 'result' }">
+        <section class="focus-card" aria-label="答题">
+          <QuizRunner
+            :key="runKey"
+            :questions="runQuestions"
+            :restart-label="restartLabel"
+            focus
+            @progress="onRunProgress"
+            @exit="exitFocus"
+            @finished="onFinished"
+            @restart="onRestart"
+          />
+        </section>
+
+        <aside v-if="runProgress.phase !== 'result'" class="focus-side" aria-label="本轮节奏与键盘提示">
+          <section class="side-card">
+            <h2 class="side-title">本轮节奏</h2>
+            <ol class="rhythm" aria-label="每题状态">
+              <li
+                v-for="(q, i) in runQuestions"
+                :key="q.id"
+                class="rhythm-dot"
+                :class="{ done: i < runProgress.answered, current: i === runProgress.index }"
+                :aria-current="i === runProgress.index ? 'step' : undefined"
+              >{{ i + 1 }}</li>
+            </ol>
+            <div class="rhythm-meta">
+              <span>已答 <b>{{ runProgress.answered }}</b></span>
+              <span>当前第 <b>{{ runProgress.index + 1 }}</b> 题</span>
+              <span>待答 <b>{{ runProgress.total - runProgress.answered }}</b></span>
+            </div>
+            <div class="side-rule" />
+            <p class="side-sub">这道题之后</p>
+            <div class="sched-chips">
+              <span class="sched-chip wrong">答错</span>
+              <span class="sched-chip">2 天</span>
+              <span class="sched-chip">4 天</span>
+              <span class="sched-chip">7 天</span>
+              <span class="sched-chip">15 天</span>
+            </div>
+            <p class="side-note">按本次作答重新排期；答错不会清空之前的记录。</p>
+          </section>
+
+          <section class="side-card side-keys">
+            <h2 class="side-title">键盘</h2>
+            <dl class="keys">
+              <div><dt><kbd>1 – 4</kbd></dt><dd>选择选项</dd></div>
+              <div><dt><kbd>Enter</kbd></dt><dd>提交答案</dd></div>
+              <div><dt><kbd>Esc</kbd></dt><dd>退出本轮</dd></div>
+            </dl>
+          </section>
+        </aside>
+      </div>
+    </template>
+
+    <!-- ══ 复习队列（非作答态）══ -->
+    <template v-else>
     <PageHeader title="复习" sub="答错的明天回来，答对的往后推" icon="review">
       <div class="stats">
         <!-- 一个数只有一个名字（4-5）：今日待复习 / 还没到期 / 错题 / 待人工判断 -->
@@ -342,7 +458,7 @@ onMounted(loadDue)
           >看错题（{{ wrongTotal }}）</button>
         </div>
       </div>
-      <ul v-else class="rows">
+      <ul v-else class="rows rows-due">
         <li v-for="item in items" :key="item.question_id" class="row">
           <span class="row-tag">{{ TYPE_LABELS[item.type] || item.type }}</span>
           <span class="row-main">{{ item.question }}</span>
@@ -528,6 +644,7 @@ onMounted(loadDue)
         </li>
       </ul>
     </section>
+    </template>
   </div>
 </template>
 
@@ -772,6 +889,18 @@ onMounted(loadDue)
     padding: var(--space-3);
   }
 
+  /* 顶栏已经写着「复习」：页头的大标题与说明收掉，把「今日待复习 / 还没到期 / 错题」
+     那行数字留在原位当头行 —— 这一页的重点是「开始复习」与题目列表。 */
+  .review :deep(.u-ph-main) {
+    display: none;
+  }
+
+  /* 待复习列表的「间隔 7 天 · 忘过 1 次」是排期内部细节，每行都挂一遍只是噪音；
+     错题本 / 待人工判断两页的元信息是有用的（错几次、判不出来），不藏。 */
+  .rows-due .row-meta {
+    display: none;
+  }
+
   .stats {
     flex-wrap: wrap;
     gap: var(--space-1) var(--space-3);
@@ -902,6 +1031,327 @@ onMounted(loadDue)
   /* 骨架行只有灰条，没有要分栏的内容：只留「标签 + 题干」两根，
      多出来的三根在手机档会各自占一行，看起来像加载出了五行空行 */
   .sk-row > :nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* ══ 复习专注舞台（v0.7 画板 05）══
+   非作答态保留原 PageHeader + 页签 + 列表；一旦开始作答整页切成舞台：
+   顶部一行（面包屑 + 退出本轮）、进度条、680 卡片 + 360 侧栏（本轮节奏 / 键盘）。
+   作答判定与交卷逻辑仍在 QuizRunner 里，这里只换外框与节奏。 */
+.review.is-focus {
+  padding: 18px 32px 24px;
+  gap: 0;
+}
+
+.focus-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 32px;
+}
+
+.focus-crumb {
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+}
+
+.focus-crumb span {
+  margin: 0 4px;
+  color: var(--c-text-3);
+}
+
+.focus-exit-m {
+  display: none;
+}
+
+.focus-count-m {
+  display: none;
+}
+
+.focus-progress {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-4);
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+}
+
+.focus-step {
+  color: var(--c-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--c-bg-2);
+  overflow: hidden;
+}
+
+.focus-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--c-primary);
+  transition: width var(--dur-enter) var(--ease-out);
+}
+
+.focus-left {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.focus-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 680px) minmax(0, 360px);
+  gap: var(--space-4);
+  justify-content: center;
+  align-items: start;
+}
+
+.focus-grid.is-result {
+  grid-template-columns: minmax(0, 880px);
+}
+
+.focus-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  padding: 24px 28px 18px;
+  border: 1px solid var(--c-border);
+  border-radius: 20px;
+  background: var(--c-bg-1);
+  overflow: hidden;
+}
+
+.focus-card :deep(.runner) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 侧栏两张卡：本轮节奏 + 键盘 */
+.focus-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.side-card {
+  flex: none;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--c-border);
+  border-radius: 16px;
+  background: var(--c-bg-1);
+}
+
+.side-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--c-text-1);
+}
+
+.rhythm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.rhythm-dot {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  background: var(--c-bg-1);
+  color: var(--c-text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rhythm-dot.done {
+  border-color: var(--c-primary);
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+}
+
+.rhythm-dot.current {
+  border-color: var(--c-primary);
+  background: var(--c-primary-soft);
+  color: var(--c-primary-ink);
+  font-weight: 600;
+}
+
+.rhythm-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+}
+
+.rhythm-meta b {
+  color: var(--c-text-1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.side-rule {
+  height: 1px;
+  margin: var(--space-3) 0;
+  background: var(--c-border);
+}
+
+.side-sub {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--c-text-2);
+}
+
+.sched-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sched-chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--c-bg-2);
+  color: var(--c-text-2);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.sched-chip.wrong {
+  background: var(--c-warning-soft);
+  color: var(--c-warning-ink);
+}
+
+.side-note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--c-text-3);
+}
+
+.keys {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.keys > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.keys dt {
+  margin: 0;
+}
+
+.keys dd {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+}
+
+.keys kbd {
+  display: inline-block;
+  min-width: 44px;
+  padding: 3px 8px;
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  background: var(--c-bg-2);
+  color: var(--c-text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* 手机档（画板 06）：一题一屏、顶部只留「退出」+ 3/12、选项更大、提交吸底 */
+@media (max-width: 899px) {
+  .review.is-focus {
+    padding: 10px var(--space-3) 0;
+    height: 100%;
+  }
+
+  .focus-top {
+    min-height: 40px;
+  }
+
+  .focus-crumb,
+  .focus-exit {
+    display: none;
+  }
+
+  .focus-exit-m {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0 var(--space-2);
+    border: 0;
+    background: transparent;
+    color: var(--c-text-2);
+    font-family: var(--font-ui);
+    font-size: var(--fs-sm);
+    cursor: pointer;
+  }
+
+  .focus-count-m {
+    display: inline-block;
+    font-size: var(--fs-sm);
+    color: var(--c-text-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .focus-progress {
+    grid-template-columns: auto minmax(0, 1fr);
+    margin: var(--space-2) 0 var(--space-3);
+  }
+
+  .focus-left {
+    display: none;
+  }
+
+  .focus-grid {
+    display: block;
+    min-height: 0;
+  }
+
+  .focus-card {
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .focus-side {
     display: none;
   }
 }

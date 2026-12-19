@@ -23,7 +23,8 @@ const { refreshTick, editorDirty, focusItemId, openPaste } = useUi()
 // 2-1：今日条的数字与本页同源，一起刷；否则采集/整理完顶部还停在旧数字
 const { loadToday } = useToday()
 // T7.2：列表收起后顶栏按钮负责叫回来；窗口 < 1000 时选完条目自动收（浮层会让出屏占）
-const { collapse } = useLayout()
+// v0.7：sidebar.collapsed 就是筛选抽屉的开合（Ctrl+B 仍走 toggle('sidebar')）
+const { collapse, expand, state: layoutState, isCollapsed: isPanelCollapsed } = useLayout()
 // 手机档：三栏改单栏，详情盖在列表上，筛选变成抽屉
 const isMobile = useMobile()
 
@@ -57,14 +58,25 @@ const detailError = ref('')
  * `filterOpen` 只是那个抽屉，没有选中语义，所以单独立一个。
  */
 const filterOpen = ref(false)
+// 列表栏收起后，列表里的「收起/展开」按钮跟着消失 → 页面上另给一颗能展开回来的入口
+const listCollapsed = computed(() => isPanelCollapsed('list'))
 const inDetail = computed(() => isMobile.value && Boolean(selectedId.value))
 
 function openFilters() {
   filterOpen.value = true
+  expand('sidebar')
 }
 
 function closeFilters() {
   filterOpen.value = false
+  collapse('sidebar')
+}
+
+/** Esc 关抽屉：焦点回到打开它的筛选按钮 */
+function onFiltersKeydown(event) {
+  if (event.key !== 'Escape' || !filterOpen.value) return
+  closeFilters()
+  if (!isMobile.value) document.querySelector('.list-filter-btn')?.focus()
 }
 
 /** 详情返回：只清选中，不重新拉列表 —— 列表数据一直在，退回去就是刚才那一屏 */
@@ -74,11 +86,14 @@ function closeDetail() {
   detailError.value = ''
 }
 
-// 宽回去（>899）时抽屉要收：它那时不是浮层，而是栅格的第一列 ——
-// 留着 open 状态不会「打开」任何东西，但遮罩那个按钮会变成一个栅格项把版面顶歪
-watch(isMobile, (mobile) => {
-  if (!mobile) filterOpen.value = false
-})
+// Ctrl+B / 展开按钮都改 sidebar.collapsed：展开 = 抽屉打开，收起 = 抽屉关闭。
+// 这样快捷键、状态持久化与抽屉只有一份真相，不需要在页面里再挂一套键盘监听。
+watch(
+  () => layoutState.sidebar.collapsed,
+  (collapsed) => {
+    filterOpen.value = !collapsed
+  }
+)
 
 // T7.2 空状态用：最近采集的 3 条。只在「没加筛选」的那次请求里更新，
 // 这样筛到空的时候还能给出「点一条直接跳回去」的出口。
@@ -495,7 +510,21 @@ watch(() => route.query, () => {
   }
 })
 
+// 手机档阅读详情是一屏专注（画板 06）：隐藏全局顶栏与底部五格导航
+watch(
+  inDetail,
+  (open) => {
+    if (typeof document === 'undefined') return
+    document.body.classList.toggle('in-mobile-detail', Boolean(open))
+  },
+  { immediate: true }
+)
+
 onMounted(async () => {
+  // 抽屉默认收起（老版本存过「左栏展开」的也在这里归位）
+  if (!layoutState.sidebar.collapsed) collapse('sidebar')
+  filterOpen.value = false
+  window.addEventListener('keydown', onFiltersKeydown)
   applyRouteQuery()
   await refreshAll()
   // 从「任务」页跳过来时组件刚挂载，watch 注册前值就已写入，这里补一次
@@ -507,8 +536,10 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  if (typeof document !== 'undefined') document.body.classList.remove('in-mobile-detail')
   if (busyTimer) clearTimeout(busyTimer)
   busyTimer = null
+  window.removeEventListener('keydown', onFiltersKeydown)
 })
 </script>
 
@@ -517,34 +548,8 @@ onBeforeUnmount(() => {
     class="knowledge-page"
     :class="{ 'is-detail': inDetail, 'is-filter-open': filterOpen }"
   >
-    <!-- T7.4：「仪表盘」不再占一个导航位，改成这里的一行卡片，点进完整仪表盘 -->
-    <TodayBar />
-
-    <!-- 手机档工具条：筛选（抽屉）与采集。
-         桌面这两件事分别在左栏与顶栏，手机档左栏收进了抽屉、顶栏只剩图标，
-         所以在这一行给出带字的入口 —— 一屏之内，字比图标更容易被认出来。 -->
-    <div v-if="isMobile" class="m-kb-bar">
-      <button
-        class="m-kb-btn"
-        type="button"
-        aria-label="筛选分类、标签与状态"
-        @click="openFilters"
-      >
-        <Icon name="filter" :size="16" />
-        <span>筛选</span>
-        <span v-if="isFiltered" class="m-kb-dot" aria-hidden="true" />
-      </button>
-      <span class="m-kb-count">{{ total }} 条{{ isFiltered ? '（已筛选）' : '' }}</span>
-      <button
-        class="m-kb-btn m-kb-btn-primary"
-        type="button"
-        aria-label="采集内容"
-        @click="openPaste()"
-      >
-        <Icon name="plus" :size="16" />
-        <span>采集</span>
-      </button>
-    </div>
+    <!-- 手机档：今日条在列表上方通栏（画板 06）；桌面档它收进列表列页头（画板 10） -->
+    <TodayBar v-if="isMobile" />
 
     <div class="workspace">
       <!-- 抽屉的遮罩：点它关掉。放在 .workspace 里而不是页面根上，
@@ -553,19 +558,34 @@ onBeforeUnmount(() => {
            节点在关闭同一帧被摘掉，抽屉还要滑 180ms —— 最后那段是「没有遮罩的抽屉」在滑。 -->
       <Transition name="m-scrim">
         <button
-          v-if="isMobile && filterOpen"
-          class="m-scrim"
+          v-if="filterOpen"
+          class="m-scrim kb-scrim"
           type="button"
           aria-label="关闭筛选"
           @click="closeFilters"
         />
       </Transition>
 
+      <!-- 列表栏收起后（Ctrl+Shift+B），列表里的按钮跟着不可见 —— 在详情列左上角给一颗可见入口 -->
+      <button
+        v-if="!isMobile && listCollapsed"
+        class="kb-list-reopen"
+        type="button"
+        title="展开列表（Ctrl+Shift+B）"
+        aria-label="展开列表"
+        @click="expand('list')"
+      >
+        <Icon name="panel-list" :size="16" />
+        <span>展开列表</span>
+      </button>
+
       <!-- 手机档收起时分类树只是被 translateX 推到屏幕外，仍在文档里 ——
            读屏能一路读到屏幕外的分类树，Tab 键也会跳进去 22 次。
            `inert` + `aria-hidden` 把它从两棵树里同时摘掉（与底栏 `:inert="tucked"` 同一做法）。
            桌面档这颗分类树是常驻可见的，不能加。 -->
       <CategoryTree
+        id="kb-filters"
+        class="kb-filters"
         :categories="categories"
         :workspaces="workspaces"
         :active-workspace="filter.workspace_id"
@@ -575,8 +595,8 @@ onBeforeUnmount(() => {
         :active="{ category: filter.category, tag: filter.tag }"
         :status="filter.status"
         :loading="treeLoading"
-        :inert="isMobile && !filterOpen ? true : undefined"
-        :aria-hidden="isMobile && !filterOpen ? 'true' : undefined"
+        :inert="!filterOpen ? true : undefined"
+        :aria-hidden="!filterOpen ? 'true' : undefined"
         @select="onFilterSelect"
         @status="onStatus"
         @workspace="onWorkspace"
@@ -587,6 +607,8 @@ onBeforeUnmount(() => {
       <ItemList
         :items="items"
         :total="total"
+        :status="filter.status"
+        :counts="counts"
         :loading="listLoading"
         :error="listError"
         :active-id="selectedId"
@@ -594,6 +616,7 @@ onBeforeUnmount(() => {
         :pending-count="pendingCount"
         :organizing="organizingAll"
         :filtered="isFiltered"
+        :filters-open="filterOpen"
         :recent="recent"
         :workspaces="workspaces"
         :moving="moving"
@@ -609,7 +632,13 @@ onBeforeUnmount(() => {
         @select-recent="focusOnItem"
         @create="openPaste"
         @open-search="router.push('/ask')"
-      />
+        @open-filters="openFilters"
+        @status="onStatus"
+      >
+        <template v-if="!isMobile" #header>
+          <TodayBar class="kb-today" />
+        </template>
+      </ItemList>
 
       <!-- 详情包一层：手机档在它上面加一条「返回列表」，桌面档这层是透明的，
            栅格列仍然是第三列，宽度行为不变 -->
@@ -660,10 +689,81 @@ onBeforeUnmount(() => {
   container-name: detailcol;
 }
 
+/* ── 桌面档（≥900）：筛选不再是栅格第一列 ──
+   workspace 只剩「列表 + 正文」两列；筛选从左侧抽屉滑出（fixed，不占列）。
+   900–999 时列表仍是浮层（app.css 的 <1000 规则），但左边不再有侧栏，起点改为 0。 */
+@media (min-width: 900px) {
+  .knowledge-page .workspace {
+    grid-template-columns: var(--w-list) minmax(0, 1fr);
+  }
+
+  .knowledge-page :deep(.kb-filters) {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    /* 桌面导航轨 64px 留在外面：抽屉从轨右边滑出，不盖住一级导航 */
+    left: 64px;
+    z-index: 46;
+    /* 宽度跟 useLayout 的 --w-sidebar 走：抽屉也能拖宽并记住（默认 232） */
+    width: min(var(--w-sidebar), 86vw);
+    border-right: 1px solid var(--c-border);
+    box-shadow: var(--shadow-md);
+    transform: translateX(-102%);
+    visibility: hidden;
+    transition:
+      transform var(--dur-enter) var(--ease-out),
+      visibility 0s linear var(--dur-enter);
+  }
+
+  .knowledge-page.is-filter-open :deep(.kb-filters) {
+    transform: none;
+    visibility: visible;
+    transition:
+      transform var(--dur-enter) var(--ease-out),
+      visibility 0s;
+  }
+
+  .kb-scrim {
+    position: fixed;
+    top: var(--h-topbar);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    border: 0;
+    padding: 0;
+    background: var(--overlay-scrim-soft);
+    transition: opacity var(--dur-enter) var(--ease-out);
+  }
+
+  .kb-scrim.m-scrim-enter-from,
+  .kb-scrim.m-scrim-leave-to {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 900px) and (max-width: 999px) {
+  /* 这一档列表仍是浮层（app.css 的 <1000 规则）：栅格只剩详情一列，别让 absolute 列表占掉第一列 */
+  .knowledge-page .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .knowledge-page :deep(.workspace > .list-panel) {
+    left: 0;
+  }
+}
+
 /* 手机档专用件在桌面不占位 */
 .m-kb-bar,
 .m-detail-bar {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .knowledge-page :deep(.kb-filters),
+  .kb-scrim {
+    transition: none;
+  }
 }
 
 @media (max-width: 899px) {
@@ -683,7 +783,7 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 34px;
+    min-height: 44px;
     padding: 0 var(--space-3);
     border: 1px solid var(--c-border);
     border-radius: 999px;
@@ -738,7 +838,7 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    height: 40px;
+    min-height: 48px;
     padding: 0 var(--space-2);
     border-bottom: 1px solid var(--c-border);
     background: var(--c-bg-0);
@@ -748,7 +848,7 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: 32px;
+    min-height: 44px;
     padding: 0 var(--space-2);
     border: 0;
     border-radius: var(--radius-sm);
@@ -760,6 +860,55 @@ onBeforeUnmount(() => {
 
   .m-back:active {
     background: var(--c-bg-2);
+  }
+}
+
+/* ── 画板 10：列表列里的今日胶囊（画板里胶囊嵌在列表列页头内）── */
+.kb-today {
+  padding: 0;
+}
+
+.kb-today :deep(.today-pill) {
+  width: 100%;
+  border-radius: 14px;
+}
+
+/* 列表栏收起后：详情列左上角的「展开列表」 */
+.kb-list-reopen {
+  position: absolute;
+  left: var(--space-4);
+  top: var(--space-4);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-bg-1);
+  color: var(--c-text-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.kb-list-reopen:hover {
+  background: var(--c-bg-2);
+  color: var(--c-text-1);
+}
+
+.kb-list-reopen:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+@media (max-width: 899px) {
+  .kb-list-reopen {
+    display: none;
   }
 }
 </style>

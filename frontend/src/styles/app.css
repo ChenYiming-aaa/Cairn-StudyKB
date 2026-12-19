@@ -74,6 +74,27 @@ textarea {
   height: 100%;
 }
 
+.shell-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 桌面档（≥900）导航改 64px 左侧轨：原顶栏高度令牌归零，
+   抽屉 / 吸顶栏 / 试卷页的 top、calc 自动贴到窗口顶部（手机档由 mobile.css 覆盖回 48px）。 */
+@media (min-width: 900px) {
+  :root {
+    --h-topbar: 0px;
+  }
+
+  /* 桌面外壳：左边 64px 导航轨 + 右边内容列 */
+  .shell {
+    flex-direction: row;
+  }
+}
+
 .topbar {
   height: var(--h-topbar);
   flex: 0 0 auto;

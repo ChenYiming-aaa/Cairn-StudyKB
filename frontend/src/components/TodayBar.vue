@@ -1,22 +1,13 @@
 <script setup>
 /**
- * 知识库页顶部的「今日」条（T7.4）。
+ * 知识库页顶部的「今日」条（T7.4；v0.7 收成单行胶囊）。
  *
- * 原来「仪表盘」占一个导航位，1280 宽下七项挤得很紧。收成 5 项后，
- * 这里用一行三格把最常看的数字留在首屏：待整理 / 待复习 / 连续天数。
- * （第四格「今日专注」随番茄钟在 2026-11-17 移除。）
- * 点整条进完整仪表盘（`/dashboard`，路由还在，只是不再出现在导航里）。
+ * 原来是一条通栏状态栏：三段数字 + 「详情 →」在窄屏还要横向滚动，最右入口默认看不见。
+ * 现在是一行胶囊「今日 · 待整理 11 · 待复习 2 · 连续 7 天 → 查看」：
+ * 不再滚动、不占两行；数字仍是按钮，直接落到能干活的地方（筛选 / 复习）。
  *
  * 数字全部来自 `/api/stats/today`，前端不做二次统计（口径只写在后端一处）。
- *
- * **数字要落到能干活的地方**（M1）：以前整条是一个按钮，点「待整理 12」只会进仪表盘，
- * 再点一次进未筛选的知识库首页 —— 数字是入口的样子，落点却不接住它。
- * 现在这两格各自是一个按钮，直接把筛选条件带过去；「详情 →」才进仪表盘。
- *
- * 2026-12-03 降密度：这一行是**上下文**，不是焦点。改前它顶着一个浅绿「今日」胶囊、
- * 12px 灰字和 38px 的条带底色，读起来像一条第三方的状态栏。现在去掉胶囊（「待整理·全库」
- * 自带范围，「连续 0 天」自带主语，胶囊只是重复），底色与页面同色只留一条分隔线，
- * 数字升一档让三个数成为这一行唯一的重音。
+ * 「待整理·全库」的范围写死：仪表盘那张卡是「今天新增」，两处同名不同数会被当成算错。
  */
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -44,62 +35,84 @@ function goReview() {
      连起来一长串」这种可访问名 —— 左栏的状态筛选也叫「待整理」，两者必须能分开 -->
 <template>
   <div class="today-bar">
-    <button
-      class="cell cell-btn"
-      type="button"
-      :aria-label="`待整理 ${num(today?.pending_total)} 条，全库，去筛选`"
-      title="全库口径：还没整理的都在这里。点一下打开筛选"
-      @click="goPending"
-    >
-      <!-- 这个数是**全库**。仪表盘那张卡原先写的是「今天新增」，点进去落全库列表，
-           两个同名不同数；2026-11-16 起两边统一为「待整理·全库」，标签里仍写明范围 -->
-      <span class="cell-label">待整理·全库</span>
-      <b>{{ num(today?.pending_total) }}</b>
-    </button>
-    <span class="sep" aria-hidden="true" />
-    <button
-      class="cell cell-btn"
-      type="button"
-      :aria-label="`待复习 ${num(today?.due_reviews)} 题，去复习`"
-      title="打开复习队列"
-      @click="goReview"
-    >
-      <span class="cell-label">待复习</span>
-      <b :class="{ hot: (today?.due_reviews || 0) > 0 }">{{ num(today?.due_reviews) }}</b>
-    </button>
-    <span class="sep" aria-hidden="true" />
-    <span class="cell">
-      <span class="cell-label">连续</span>
-      <b>{{ num(today?.streak_days) }}</b>
-      <span class="cell-label">天</span>
-    </span>
-    <button
-      class="more"
-      type="button"
-      title="打开完整仪表盘：正确率、分类分布"
-      @click="router.push('/dashboard')"
-    >详情 →</button>
+    <div class="today-pill">
+      <span class="today-tag">今日</span>
+      <button
+        class="cell cell-btn"
+        type="button"
+        :aria-label="`待整理 ${num(today?.pending_total)} 条，全库，去筛选`"
+        title="全库口径：还没整理的都在这里。点一下打开筛选"
+        @click="goPending"
+      >
+        <!-- 这个数是**全库**（与仪表盘「今天新增」不同口径），标签里必须写明范围 -->
+        <span class="cell-label">待整理·全库</span>
+        <b>{{ num(today?.pending_total) }}</b>
+      </button>
+      <span class="sep" aria-hidden="true" />
+      <button
+        class="cell cell-btn"
+        type="button"
+        :aria-label="`待复习 ${num(today?.due_reviews)} 题，去复习`"
+        title="打开复习队列"
+        @click="goReview"
+      >
+        <span class="cell-label">待复习</span>
+        <b :class="{ hot: (today?.due_reviews || 0) > 0 }">{{ num(today?.due_reviews) }}</b>
+      </button>
+      <span class="sep sep-streak" aria-hidden="true" />
+      <span class="cell cell-streak">
+        <span class="cell-label">连续</span>
+        <b>{{ num(today?.streak_days) }}</b>
+        <span class="cell-label">天</span>
+      </span>
+      <button
+        class="more"
+        type="button"
+        title="打开完整仪表盘：正确率、连续天数、分类分布"
+        @click="router.push('/dashboard')"
+      >
+        查看
+        <span aria-hidden="true">→</span>
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
+/* 胶囊行：与页面同底色，只在胶囊里放一张纸面 —— 读起来是「今天的摘要」，
+   不是又一条压在列表上面的通栏状态栏 */
 .today-bar {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  width: 100%;
-  height: 44px;
-  padding: 0 var(--space-6);
-  border-bottom: 1px solid var(--c-border);
-  /* 与内容区同底色：改前是 bg-1，顶栏/今日条/内容三层明度，读起来像三条叠起来的横幅 */
+  padding: var(--space-3) var(--space-6) var(--space-1);
   background: var(--c-bg-0);
-  font-size: var(--fs-sm);
-  color: var(--c-text-3);
-  text-align: left;
 }
 
-/* 三段之间的竖线：比留白更轻、比再加一档间距更省位置 */
+.today-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px var(--space-2) 4px var(--space-4);
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  background: var(--c-bg-1);
+  font-size: var(--fs-sm);
+  color: var(--c-text-3);
+  white-space: nowrap;
+}
+
+.today-tag {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--c-primary-ink);
+}
+
+/* 段间竖线：比留白更轻、比再加一档间距更省位置 */
 .sep {
   width: 1px;
   height: 12px;
@@ -111,31 +124,30 @@ function goReview() {
   flex: none;
   display: inline-flex;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: 5px;
   color: var(--c-text-3);
 }
 
 .cell-label {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   color: var(--c-text-3);
   white-space: nowrap;
 }
 
-/* 两格可点：不加下划线，靠 hover 底色与文字变主色提示「这里能点」 */
+/* 两格可点：不加下划线，靠 hover 底色与文字变深提示「这里能点」 */
 .cell-btn {
-  padding: var(--space-1) var(--space-2);
-  margin: 0 calc(var(--space-2) * -1);
+  padding: 3px 6px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: transparent;
   font: inherit;
   color: var(--c-text-3);
   cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
 }
 
 .cell-btn:hover {
   background: var(--c-bg-2);
-  color: var(--c-text-1);
 }
 
 .cell-btn:focus-visible,
@@ -145,7 +157,7 @@ function goReview() {
 }
 
 .cell b {
-  font-size: var(--fs-lg);
+  font-size: var(--fs-md);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--c-text-1);
@@ -156,14 +168,19 @@ function goReview() {
 }
 
 .more {
-  margin-left: auto;
-  padding: var(--space-1) var(--space-2);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px var(--space-3);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: transparent;
   font: inherit;
-  color: var(--c-text-3);
+  font-size: var(--fs-sm);
+  color: var(--c-text-2);
   cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
 }
 
 .more:hover {
@@ -172,36 +189,39 @@ function goReview() {
 }
 
 /* ── 手机档 ──
-   这一行在 390 宽下会差 20–30px：三段数字 + 「详情 →」挤不下，硬排会把「详情 →」切掉半个字。
-   两个动作：间距收一档，并允许整行横向滑动（滚到底就露出「详情 →」）——
-   不折行，因为折行后这四段会变成两行三段的碎片，比截断更难读。 */
+   一行放不下四段：连续天数收进仪表盘（点「查看」就在那一屏），胶囊不再横向滚动。 */
 @media (max-width: 899px) {
   .today-bar {
-    gap: var(--space-2);
-    height: 42px;
-    padding: 0 var(--space-3);
-    overflow-x: auto;
-    scrollbar-width: none;
+    padding: var(--space-2) var(--space-3) 0;
   }
 
-  .today-bar::-webkit-scrollbar {
-    display: none;
+  .today-pill {
+    width: 100%;
+    gap: var(--space-2);
+    padding: 3px 6px 3px var(--space-3);
+    overflow: hidden;
+  }
+
+  /* v0.7 画板 06：手机也显示「连续 7 天」（一行放得下，不横向滚） */
+  .today-pill {
+    gap: 6px;
   }
 
   .cell {
-    gap: 4px;
-  }
-
-  .cell b {
-    font-size: var(--fs-md);
+    gap: 3px;
   }
 
   .cell-label {
     font-size: var(--fs-xs);
   }
 
+  .cell b {
+    font-size: var(--fs-sm);
+  }
+
   .more {
-    padding: var(--space-1);
+    margin-left: auto;
+    padding: 4px var(--space-2);
   }
 }
 </style>

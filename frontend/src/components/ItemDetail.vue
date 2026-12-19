@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { motion } from 'motion-v'
 
@@ -18,6 +18,9 @@ import Button from '../ui/SpringButton.vue'
 import EmptyState from '../ui/EmptyState.vue'
 import Skeleton from '../ui/Loading.vue'
 import Tabs from '../ui/AnimatedTabs.vue'
+import Icon from '../ui/Icon.vue'
+import { recordRead } from '../composables/useReading'
+import { useMobile } from '../composables/useMobile'
 import { useTheme } from '../composables/useTheme'
 import { useToast } from '../composables/useToast'
 import { useUi } from '../composables/useUi'
@@ -47,6 +50,153 @@ const { theme, resolvedMode } = useTheme()
 
 const tab = ref('summary')
 const organizing = ref(false)
+// 手机档（画板 06）：底部吸底主操作条（要点数 / 题数 + 唯一主按钮）
+const isMobile = useMobile()
+
+/**
+ * 概览抽屉默认关闭，从阅读区右上的「概览 x/y」打开。
+ * 桌面档是右侧 320px 的非模态抽屉（可边读边看）；手机档（2026-12-19）是
+ * 贴底的底部抽屉：最高 86dvh、内容在抽屉里滚，点遮罩 / 「关闭」/ Esc 都能退出。
+ * 关闭后焦点回到触发按钮（键盘路径不丢）。
+ */
+const overviewOpen = ref(false)
+function toggleOverview() {
+  if (overviewOpen.value) {
+    closeOverview()
+    return
+  }
+  overviewOpen.value = true
+  // 手机档带遮罩、是模态的：焦点跟进去；桌面档非模态，不抢阅读的焦点
+  if (isMobile.value) nextTick(() => document.getElementById('detail-overview-close')?.focus())
+}
+function closeOverview() {
+  if (!overviewOpen.value) return
+  overviewOpen.value = false
+  nextTick(() => document.getElementById('detail-overview-btn')?.focus())
+}
+function onOverviewKeydown(event) {
+  if (event.key === 'Escape' && overviewOpen.value) closeOverview()
+}
+onMounted(() => window.addEventListener('keydown', onOverviewKeydown))
+watch(
+  () => props.item?.id,
+  () => {
+    overviewOpen.value = false
+  }
+)
+
+/**
+ * 阅读进度（v7，2026-12-19）：只统计「原文」页签的滚动比例。
+ *
+ * 为什么不按摘要/笔记算：那些页签往往一屏就看完，按它们算会把每条内容都记成 100%。
+ * 原文才是真正会读很久的长文；PDF / Word / PPT / 图片各有自己的滚动容器，
+ * 统一用捕获阶段的 scroll（不冒泡）监听 `.detail-body` 里任何一个滚动。
+ * 记满 1% 才落一条记录，一屏就看完（不可滚）且确有内容时记 100%。
+ */
+const bodyRef = ref(null)
+let readTimer = null
+let rawSettleTimer = null
+let readItemId = null
+let lastReadRatio = -1
+
+function readingScroller() {
+  const body = bodyRef.value
+  if (!body) return null
+  const raw = body.querySelector('.raw-pane')
+  if (!raw) return null
+  const canScroll = (el) => el && el.scrollHeight > el.clientHeight + 8
+  const scrollableY = (el) => {
+    const v = getComputedStyle(el).overflowY
+    return v === 'auto' || v === 'scroll'
+  }
+  const inner = [...raw.querySelectorAll('*')].find((el) => canScroll(el) && scrollableY(el))
+  if (inner) return inner
+  if (canScroll(raw) && scrollableY(raw)) return raw
+  if (canScroll(body)) return body
+  return null
+}
+
+function rawRatio() {
+  const el = readingScroller()
+  if (!el) return null
+  const max = el.scrollHeight - el.clientHeight
+  if (max <= 8) return 1
+  return Math.min(1, Math.max(0, el.scrollTop / max))
+}
+
+function reportReading(itemId, ratio) {
+  if (!itemId || ratio == null || !Number.isFinite(ratio)) return
+  if (readItemId !== itemId) {
+    readItemId = itemId
+    lastReadRatio = -1
+  }
+  // 刚打开还停在顶部的 0 不落记录；但已经读过一部分后再回到顶部不拦（进度取最远，位置回到 0 是合法的）
+  if (ratio < 0.01 && lastReadRatio < 0.01) return
+  if (Math.abs(ratio - lastReadRatio) < 0.008 && !(ratio >= 0.995 && lastReadRatio < 0.995)) return
+  lastReadRatio = ratio
+  recordRead(itemId, ratio, { title: props.item?.title, category: props.item?.category })
+}
+
+function onBodyScroll() {
+  const itemId = props.item?.id
+  if (tab.value !== 'raw' || !itemId || readTimer) return
+  readTimer = setTimeout(() => {
+    readTimer = null
+    if (tab.value !== 'raw' || props.item?.id !== itemId) return
+    reportReading(itemId, rawRatio())
+  }, 250)
+}
+
+function settleRawTab() {
+  clearTimeout(rawSettleTimer)
+  const itemId = props.item?.id
+  if (tab.value !== 'raw' || !itemId || props.loading) return
+  rawSettleTimer = setTimeout(() => {
+    rawSettleTimer = null
+    if (tab.value !== 'raw' || props.item?.id !== itemId) return
+    const ratio = rawRatio()
+    if (ratio != null) {
+      reportReading(itemId, ratio)
+      return
+    }
+    // 原文一屏就能看完（不可滚）：确有内容才算读过，避免加载中的空壳被记成 100%
+    const raw = bodyRef.value?.querySelector('.raw-pane')
+    const hasContent = Boolean(
+      raw && (
+        (raw.innerText || '').trim().length > 0 ||
+        raw.querySelector('canvas, img, svg, .pdf-page')
+      )
+    )
+    if (hasContent) reportReading(itemId, 1)
+  }, 600)
+}
+
+watch(tab, (next, prev) => {
+  // 离开原文页签前把当前滚动比例记下来（DOM 还是这一条的原文）；readItemId 校验避免
+  // 换内容时把旧内容的滚动位置记到新内容头上
+  if (prev === 'raw' && props.item && !props.loading && readItemId === props.item.id) {
+    const ratio = rawRatio()
+    if (ratio != null) reportReading(props.item.id, ratio)
+  }
+  clearTimeout(readTimer)
+  readTimer = null
+  if (next === 'raw') settleRawTab()
+  else clearTimeout(rawSettleTimer)
+})
+
+watch(
+  () => [props.item?.id, props.loading],
+  () => {
+    readItemId = null
+    lastReadRatio = -1
+    clearTimeout(readTimer)
+    clearTimeout(rawSettleTimer)
+    readTimer = null
+    rawSettleTimer = null
+    // 换一条内容时页签可能还停在「原文」：等内容就绪后补一次初测
+    if (!props.loading && tab.value === 'raw' && props.item?.id) settleRawTab()
+  }
+)
 /** 换内容时的进场过渡：时长读 --dur-enter，减少动效时归零（不是 1ms） */
 const swapTransition = motionTransition()
 /**
@@ -466,6 +616,11 @@ onBeforeUnmount(() => {
   stop()
   if (ocrTimer) clearTimeout(ocrTimer)
   ocrTimer = null
+  clearTimeout(readTimer)
+  clearTimeout(rawSettleTimer)
+  readTimer = null
+  rawSettleTimer = null
+  window.removeEventListener('keydown', onOverviewKeydown)
 })
 </script>
 
@@ -542,6 +697,9 @@ onBeforeUnmount(() => {
             @import-exam="openExamReview"
             @move="onWorkspaceChange"
             @title-saved="emit('refresh', item.id)"
+            :overview-label="`${doneCount}/${steps.length}`"
+            :overview-open="overviewOpen"
+            @toggle-overview="toggleOverview"
           />
         </motion.div>
 
@@ -551,7 +709,7 @@ onBeforeUnmount(() => {
 
         <Tabs v-model="tab" :tabs="tabsMeta" class="detail-tabs" />
 
-        <div class="detail-body">
+        <div ref="bodyRef" class="detail-body" @scroll.capture="onBodyScroll">
           <SummaryPane v-show="tab === 'summary'" :item="item" />
 
           <div v-show="tab === 'note'" class="pane pane-note">
@@ -575,17 +733,67 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 总体概览（2026-12-11 从「压在正文上方的一片」改成单独一栏）。
-           原因：它默认展开时会把页签下面的正文挤到 0 高，用户点「原文 / 笔记 / 导图」
-           看起来像打不开。现在正文只跟页签抢高度，这一栏自己滚。
-           宽窗（≥1280）在右侧成列，窄窗回到上方、限高 44vh。 -->
-      <aside class="detail-side" aria-label="总体概览">
-        <InsightPanel
-          class="detail-insight"
-          column
-          :headline="`${doneCount} / ${steps.length} 步已完成`"
-          :percent="percent"
+      <!-- 手机档吸底主操作条（画板 06）：拇指区唯一实心按钮；要点数 / 题数来自已加载的数据 -->
+      <div v-if="isMobile" class="m-detail-cta">
+        <span class="m-detail-cta-meta">
+          {{ points.length }} 条要点<template v-if="mastery?.questions"> · {{ mastery.questions }} 道题</template>
+        </span>
+        <Button
+          v-if="item.status !== 'ready' && item.kind !== 'exam'"
+          variant="primary"
+          icon="refresh"
+          :loading="busy"
+          @click="organize"
         >
+          {{ organizing ? '整理中…' : '开始整理' }}
+        </Button>
+        <Button
+          v-else
+          variant="primary"
+          icon="practice"
+          @click="practiceThis"
+        >
+          开始练习
+        </Button>
+      </div>
+
+      <!-- 总体概览（v0.7）：从常驻侧栏 / 正文上方收成按需打开的抽屉，默认关闭。
+           桌面档是右侧 320px 的非模态抽屉；手机档（2026-12-19）是贴底的底部抽屉
+           （圆角上沿 + 抓手 + 标题栏，最高 86dvh，自带遮罩），入口同样是页头的「概览 x/y」。 -->
+      <Transition name="ov-fade">
+        <button
+          v-if="overviewOpen"
+          class="ov-scrim"
+          type="button"
+          aria-label="关闭概览"
+          @click="closeOverview()"
+        />
+      </Transition>
+      <Transition name="ov-drawer">
+        <aside v-if="overviewOpen" id="detail-overview" class="ov-drawer" aria-label="总体概览">
+          <!-- 底部抽屉的抓手与标题栏：桌面档不渲染（display:none）。
+               内容面板自带头部（「内容概览」+ 折叠开关），手机档收掉它，标题只在这里出现一次。 -->
+          <header class="ov-sheet-head">
+            <span class="ov-sheet-grip" aria-hidden="true" />
+            <div class="ov-sheet-bar">
+              <h2 class="ov-sheet-title">内容概览</h2>
+              <button
+                id="detail-overview-close"
+                type="button"
+                class="ov-sheet-close"
+                aria-label="关闭概览"
+                @click="closeOverview()"
+              >
+                <Icon name="x" :size="18" />
+              </button>
+            </div>
+          </header>
+          <InsightPanel
+            class="detail-insight"
+            column
+            :headline="`${doneCount} / ${steps.length} 步已完成`"
+            :percent="percent"
+          >
           <div class="stat-grid">
             <StatTile
               compact
@@ -658,31 +866,24 @@ onBeforeUnmount(() => {
             </p>
 
             <CompletenessList :steps="steps" :busy="busy" @action="onStepAction" />
-          </template>
-        </InsightPanel>
-      </aside>
+            </template>
+          </InsightPanel>
+        </aside>
+      </Transition>
     </template>
   </section>
 </template>
 
 <style scoped>
+/* v0.7 阅读舞台：详情是一列（页头 → 页签 → 正文），正文列固定 700px 居中；
+   概览从常驻一栏收成右侧 320px 抽屉，默认关闭（见 .ov-drawer）。
+   这样正文不再被筛选栏 / 概览栏挤到 449px 宽，长文一行 30 字出头的阅读节奏才成立。 */
 .detail {
-  /* 2026-12-11：从「一列往下堆（页头 → 概览 → 页签 → 正文）」改成两栏网格。
-     原来概览是 flex:none，展开时把 `.detail-body`（flex:1）挤到 0 高 ——
-     页签点得开、内容看不见。现在正文那一栏自己分配高度，概览在另一栏里滚。
-     单栏（<1280）时概览回到上方，但限高 44vh，正文永远有地方。 */
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  /* 概览那一行最多 44%（不是「占满内容高度」）：它的上限按容器算，
-     按视口算（44vh）在 960×640 这种窗口里会留出 15px 给正文 —— 就是这次要修的那个毛病。 */
-  grid-template-rows: minmax(0, 44%) minmax(0, 1fr);
+  position: relative;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   height: 100%;
-  /* 2026-12-04：左右从 32px 加到 40px。详情区是整个应用里最长的阅读面板，
-     标题、摘要、正文三块同起一条线，贴边会显得整块内容被窗口裁掉半截。
-     窄窗（<1000，列表浮层化）收回到 24px，把宽度让给正文。
-     2026-12-05：这里量到的是「纸面」的边——页签与标题贴着它，正文再往里让 20px
-     （`.pane` 的内边距），纸面本身不再从文字上起边。 */
   padding: var(--space-6) var(--space-10) 0;
   background: var(--c-bg-0);
 }
@@ -694,46 +895,73 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 单栏：概览在上（与改版前同一个阅读顺序），正文在下 */
 .detail-main {
-  grid-row: 2;
-  grid-column: 1;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 700px;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
 
-.detail-side {
-  grid-row: 1;
-  grid-column: 1;
-  min-width: 0;
-  min-height: 0;
+/* 概览抽屉：桌面档是右侧 320px 的非模态抽屉（顶到顶栏下沿，可边读边看）；
+   手机档（≤899）改成贴底的底部抽屉，自带遮罩（.ov-scrim）。 */
+.ov-drawer {
+  position: fixed;
+  top: var(--h-topbar);
+  right: 0;
+  bottom: 0;
+  z-index: 46;
+  width: min(320px, 92vw);
   overflow-y: auto;
-  margin-bottom: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-8);
+  background: var(--c-bg-1);
+  border-left: 1px solid var(--c-border);
+  box-shadow: var(--shadow-md);
+  overscroll-behavior: contain;
 }
 
-/* 宽窗：概览成右侧一栏，正文不再被它挤。
-   判据是**这一列自己的宽度**（`.detail-col` 是容器，见 Knowledge.vue），不是视口：
-   960–999 时列表是浮层、详情有 868 宽，够两栏；1000–1279 列表归位后详情只剩
-   449 宽，两栏会把正文压到 209。用媒体查询这两段只能取一个，容器查询才分得开。 */
-@container detailcol (min-width: 620px) {
-  .detail {
-    grid-template-columns: minmax(0, 1fr) 216px;
-    grid-template-rows: minmax(0, 1fr);
-    column-gap: var(--space-6);
-  }
+/* 底部抽屉的抓手与标题栏：只在手机档出现（见下面的媒体查询） */
+.ov-sheet-head {
+  display: none;
+}
 
-  .detail-main {
-    grid-row: 1;
-    grid-column: 1;
-  }
+.ov-drawer-enter-active,
+.ov-drawer-leave-active {
+  transition:
+    transform var(--dur-enter) var(--ease-out),
+    opacity var(--dur-enter) var(--ease-out);
+}
 
-  .detail-side {
-    grid-row: 1;
-    grid-column: 2;
-    margin-bottom: 0;
-    padding-bottom: var(--space-6);
+.ov-drawer-enter-from,
+.ov-drawer-leave-to {
+  transform: translateX(18px);
+  opacity: 0;
+}
+
+.ov-scrim {
+  display: none;
+}
+
+/* 遮罩与抽屉同一段 180ms 淡变（进出都走 Transition，关闭时不至于一帧消失） */
+.ov-fade-enter-active,
+.ov-fade-leave-active {
+  transition: opacity var(--dur-enter) var(--ease-out);
+}
+
+.ov-fade-enter-from,
+.ov-fade-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-drawer-enter-active,
+  .ov-drawer-leave-active,
+  .ov-fade-enter-active,
+  .ov-fade-leave-active {
+    transition: none;
   }
 }
 
@@ -743,13 +971,8 @@ onBeforeUnmount(() => {
 }
 
 /* 加载态与空态只有一个孩子：让它跨满两行，否则按第一行（auto）的高度贴顶 */
-.detail-state,
-.detail-loading {
-  grid-row: 1 / -1;
-  grid-column: 1 / -1;
-}
-
 .detail-state {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -895,13 +1118,125 @@ onBeforeUnmount(() => {
    会把正文压到 310px，中文一行不到 20 字。上下同理收一档，顶部返回条已经给了视觉留白。 */
 @media (max-width: 899px) {
   .detail {
-    /* 手机上概览最多占三分之一屏：正文（页签里的东西）才是这一屏的主角 */
-    grid-template-rows: minmax(0, 34%) minmax(0, 1fr);
     padding: var(--space-3) var(--space-3) 0;
   }
 
-  /* 四个指标块排 2×2：侧栏在手机上回到正文上方、占满屏宽，
-     一列竖排太占高度（2×2 省一半） */
+  /* 概览在手机档改成贴底的底部抽屉（2026-12-19）：
+     桌面那版是贴在右边的 320px 竖栏，390 宽的屏幕上会把正文盖掉一整条；
+     底部抽屉只占下方不超过 86dvh，上面露出的部分仍看得见读到哪。
+     遮罩铺满整屏（含顶部返回条）：它是模态的，点哪一块外面都收起。 */
+  .ov-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    padding: 0;
+    border: 0;
+    background: var(--overlay-scrim-soft);
+  }
+
+  .ov-drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 86vh;
+    max-height: 86dvh;
+    padding: 0 0 calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    border-left: 0;
+    border-top: 1px solid var(--c-border);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: 0 -12px 36px rgb(20 18 14 / 0.22);
+  }
+
+  /* 底部抽屉从下往上滑入（桌面档是从右滑入的 18px 位移 + 淡入） */
+  .ov-drawer-enter-from,
+  .ov-drawer-leave-to {
+    transform: translateY(100%);
+    opacity: 1;
+  }
+
+  .ov-sheet-head {
+    /* 内容滚很长时标题栏钉在抽屉顶部，抓手和「关闭」一直够得着 */
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: block;
+    padding: 8px var(--space-3) 0;
+    background: var(--c-bg-1);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .ov-sheet-grip {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 2px;
+    border-radius: 999px;
+    background: var(--c-line-strong);
+  }
+
+  .ov-sheet-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 44px;
+  }
+
+  .ov-sheet-title {
+    margin: 0;
+    font-size: var(--fs-md);
+    font-weight: 600;
+    line-height: var(--lh-title);
+    color: var(--c-text-1);
+  }
+
+  .ov-sheet-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-right: calc(var(--space-2) * -1);
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--c-text-2);
+    cursor: pointer;
+  }
+
+  .ov-sheet-close:hover {
+    background: var(--c-bg-2);
+    color: var(--c-text-1);
+  }
+
+  .ov-sheet-close:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  /* 面板在抽屉里不再套一层卡片：抽屉本身就是纸面，自带圆角与边界。
+     面板头部（标题 + 折叠开关）收掉——标题已在抽屉标题栏里，抽屉里也不再折叠一次。 */
+  .ov-drawer .detail-insight {
+    width: auto;
+    margin: 0 var(--space-3);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .ov-drawer :deep(.insight-head) {
+    display: none;
+  }
+
+  .ov-drawer :deep(.insight-body) {
+    padding: var(--space-2) var(--space-1) 0;
+  }
+
+  /* 四个指标块排 2×2：320px 抽屉里两列比一列省一半高度 */
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -921,6 +1256,46 @@ onBeforeUnmount(() => {
   /* 正文纸面的内边距在手机上收一档：`app.css` 的 .pane 是 16/20/24 */
   .detail-body :deep(.pane) {
     padding: var(--space-3) var(--space-3) var(--space-5);
+  }
+}
+
+/* ── 手机档吸底主操作条（画板 06）── */
+.m-detail-cta {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .m-detail-cta {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 42;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 64px;
+    padding: 10px var(--space-3) calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--c-bg-1);
+    border-top: 1px solid var(--c-border);
+  }
+
+  .m-detail-cta-meta {
+    font-size: var(--fs-xs);
+    color: var(--c-text-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .m-detail-cta .btn {
+    min-height: 44px;
+    min-width: 132px;
+    border-radius: 10px;
+  }
+
+  /* 正文底部给吸底条让位 */
+  .detail-body {
+    padding-bottom: 84px !important;
   }
 }
 </style>

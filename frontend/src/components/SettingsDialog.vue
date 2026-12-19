@@ -178,7 +178,7 @@ onBeforeUnmount(() => {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--tac-line);
-  border-radius: 0;
+  border-radius: var(--radius-md);
   background: var(--tac-dialog-bg);
   box-shadow: var(--tac-shadow-dialog);
   clip-path: polygon(
@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
   height: 34px;
   padding: 0;
   border: 1px solid var(--tac-line-2);
-  border-radius: 0;
+  border-radius: var(--radius-md);
   background: linear-gradient(180deg, var(--tac-panel-3), var(--tac-inset));
   color: var(--tac-text-2);
   cursor: pointer;
@@ -367,7 +367,7 @@ onBeforeUnmount(() => {
   min-height: 44px;
   padding: 0 18px 0 16px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--tac-text-3);
   text-align: left;

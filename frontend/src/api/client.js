@@ -68,6 +68,22 @@ const FRIENDLY = [
   [/^SESSION_STATE$/, '计时状态在别处变过了。刷新一下就是当前状态'],
   [/^SESSION_NOT_FOUND$/, '这次计时不存在，可能已经结束了。刷新看看'],
   [/^SESSION_/, '计时操作没成功。刷新后重试'],
+  // 账号与阅读记录（v7）：验证码 / 登录 / 同步各自给能照做的一句
+  [/^ACCOUNT_INVALID$/, '账号格式不对：3–64 位字母、数字、下划线、短横线或中文，也可以填邮箱'],
+  [/^PASSWORD_INVALID$/, '密码要 8–72 位，不能全是空格'],
+  [/^ACCOUNT_EXISTS$/, '这个账号已经注册过了，直接登录'],
+  [/^ACCOUNT_BAD_CREDENTIALS$/, '账号或密码不对，再核对一下'],
+  [/^CODE_TOO_FREQUENT$/, '验证码发得太频繁，稍等一会儿再试'],
+  [/^CODE_INVALID$/, '验证码不对，再核对一下'],
+  [/^CODE_EXPIRED$/, '验证码过期了，重新获取一个'],
+  [/^CODE_TOO_MANY_ATTEMPTS$/, '验证码试错次数太多，重新获取一个'],
+  [/^CODE_REQUIRED$/, '先获取验证码，再完成注册'],
+  [/^CODE_SEND_FAILED$/, '验证码邮件没发出去，稍后再试'],
+  [/^CODE_/, '验证码步骤没走通，稍后再试'],
+  [/^AUTH_EXPIRED$/, '登录已过期，重新登录'],
+  [/^AUTH_/, '登录后再试'],
+  [/^READING_BAD_CURSOR$/, '分页游标失效了，刷新列表再试'],
+  [/^READING_/, '阅读记录没同步上，稍后会自动重试'],
   [/^NETWORK$/, '连不上 Cairn 的本地服务。等几秒再试；一直这样请重启 Cairn'],
   [/^POLL_TIMEOUT$/, '等了超过 20 分钟，先不等了。任务可能还在后台跑，去任务中心看进度'],
   // 只有静态演示版（VITE_DEMO）会返回这个，正式运行永远不会命中
@@ -101,6 +117,32 @@ export function apiBase() {
   return baseUrl()
 }
 
+/**
+ * 账号令牌（v7 阅读记录同步）：存 localStorage，所有请求自动带 `Authorization: Bearer`。
+ * 不登录时为空串，请求与旧版完全一致；令牌失效时由 `useAccount` 清掉。
+ */
+const TOKEN_KEY = 'cairn.account.token'
+let authToken = ''
+try {
+  authToken = (typeof localStorage !== 'undefined' && localStorage.getItem(TOKEN_KEY)) || ''
+} catch {
+  authToken = ''
+}
+
+export function getAuthToken() {
+  return authToken
+}
+
+export function setAuthToken(token) {
+  authToken = String(token || '')
+  try {
+    if (authToken) localStorage.setItem(TOKEN_KEY, authToken)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // 存储被禁：只影响「重开应用还记不记得登录」，当前会话照常可用
+  }
+}
+
 function buildQuery(params) {
   const pairs = Object.entries(params || {}).filter(
     ([, v]) => v !== undefined && v !== null && v !== ''
@@ -113,12 +155,14 @@ function buildQuery(params) {
 
 async function request(method, path, { body, params, signal } = {}) {
   const url = `${baseUrl()}${path}${buildQuery(params)}`
+  const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
   let res
   try {
     res = await fetch(url, {
       method,
       signal,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: Object.keys(headers).length ? headers : undefined,
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (exc) {
@@ -150,6 +194,7 @@ async function request(method, path, { body, params, signal } = {}) {
 export const get = (path, params) => request('GET', path, { params })
 export const post = (path, body) => request('POST', path, { body })
 export const patch = (path, body) => request('PATCH', path, { body })
+export const put = (path, body) => request('PUT', path, { body })
 export const del = (path) => request('DELETE', path)
 
 /**
@@ -274,6 +319,18 @@ export async function streamSSE(path, body, onEvent, { signal } = {}) {
 /** 语义化端点：路径只在这里出现一次。 */
 export const api = {
   health: () => get('/api/health'),
+  /** 账号（v7）：获取注册验证码；本机递送时响应带 `code`，界面直接展示 */
+  accountCode: (payload) => post('/api/account/code', payload),
+  accountRegister: (payload) => post('/api/account/register', payload),
+  accountLogin: (payload) => post('/api/account/login', payload),
+  accountLogout: () => post('/api/account/logout'),
+  accountMe: () => get('/api/account/me'),
+  /** 阅读记录列表（按最近阅读倒序，游标翻页）：{items,total,has_more,next_cursor} */
+  readingList: (params) => get('/api/me/reading', params),
+  /** 上报一条阅读进度（progress 取最远，position 为当前位置） */
+  readingSave: (itemId, payload) => put(`/api/me/reading/${itemId}`, payload),
+  /** 批量合并本机进度（登录 / 恢复联网时）：返回合并后的服务端结果与 missing */
+  readingSync: (payload) => post('/api/me/reading/sync', payload),
   /** 全文 + 向量融合检索（M3 T3.1/T3.4），返回 {items,total,fallback,match_type} */
   search: (params) => get('/api/search', params),
   /** 问答历史（T3.12）：列表不带来源快照，详情才有 */

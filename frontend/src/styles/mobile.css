@@ -90,15 +90,14 @@
   /* 全站按钮的触控下限。只抬 md/lg，不碰 sm —— 密集列表里的「重试」「刷新」
      抬到 44px 会把行高撑破，而它们本来就挨着足够的留白。 */
   .btn {
-    min-height: 40px;
+    min-height: 44px;
   }
 
-  /* 图标按钮（32×32）在手机上太窄，左右各补 4px 内边距而不是改尺寸：
-     改了尺寸顶栏就排不下四个动作了。 */
+  /* 顶栏图标 / 动作按钮：v0.7 触控基线 44×44。48px 顶栏里放得下（上下各留 2px）。 */
   .nav-icon,
   .nav-action {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 44px;
+    min-height: 44px;
   }
 
   /* 长文里的表格与代码块：只让它们自己滚，不把整页顶出横向滚动条 */
@@ -274,5 +273,24 @@
   /* 桌面专用（顶栏的文字导航、栏宽开关）：手机档一律不渲染 */
   .d-only {
     display: none !important;
+  }
+}
+
+/* 手机档阅读详情（画板 06）：顶栏与底部五格都让位，正文 + 吸底主操作条占满一屏 */
+@media (max-width: 899px) {
+  body.in-mobile-detail .topbar,
+  body.in-mobile-detail .mtb {
+    display: none;
+  }
+
+  body.in-mobile-detail .toast-stack {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* 手机档复习专注（画板 06）：顶栏让位，舞台自己给「退出 / 3 / 12」 */
+@media (max-width: 899px) {
+  body.in-mobile-focus .topbar {
+    display: none;
   }
 }

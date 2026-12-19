@@ -16,9 +16,7 @@
  */
 import { computed } from 'vue'
 
-import Badge from '../../ui/Badge.vue'
 import Checkbox from '../../ui/Checkbox.vue'
-import Icon from '../../ui/Icon.vue'
 import { shortTime } from '../../utils/format'
 import { statusOf } from '../../utils/status'
 
@@ -30,7 +28,8 @@ const props = defineProps({
 const emit = defineEmits(['select', 'toggle'])
 
 /** 摘要只取一行，超过由 CSS 裁；没有 summary 就不占位，避免留下一行空高。
-    用 computed 而不是算一次：整理完成后 summary 会回来，这一行要跟着更新。 */
+    用 computed 而不是算一次：整理完成后 summary 会回来，这一行要跟着更新。
+    v0.7：摘要只在**选中行**出现 —— 未选中的行留「标题 + 元信息」两行，列表才扫得快。 */
 const excerpt = computed(() => (props.item.summary || '').trim())
 
 /** 「已整理」是常态，不挂徽标；只有待整理 / 整理中 / 失败才需要在这一行里被看见 */
@@ -48,25 +47,26 @@ const showStatus = computed(() => props.item.status !== 'ready')
     />
 
     <button type="button" class="row" :class="{ on: active }" @click="emit('select', item.id)">
-      <span class="row-title">{{ item.title }}</span>
+      <span class="row-top">
+        <span class="row-title">{{ item.title }}</span>
+        <span
+          v-if="showStatus"
+          class="row-status"
+          :class="`is-${item.status}`"
+          role="img"
+          :title="statusOf(item.status)[0]"
+          :aria-label="statusOf(item.status)[0]"
+        >
+          <i class="row-status-dot" aria-hidden="true" />
+          <span class="row-status-text">{{ statusOf(item.status)[0] }}</span>
+        </span>
+      </span>
 
-      <span v-if="excerpt" class="row-excerpt">{{ excerpt }}</span>
+      <span v-if="active && excerpt" class="row-excerpt">{{ excerpt }}</span>
 
       <span class="row-meta">
-        <Badge
-          v-if="showStatus"
-          :tone="statusOf(item.status)[1]"
-          :dot="item.status !== 'organizing'"
-          :pulse="item.status === 'organizing'"
-        >
-          {{ statusOf(item.status)[0] }}
-        </Badge>
-
-        <span v-if="item.category" class="row-chip">
-          <Icon name="tag" :size="12" />
-          <span class="row-chip-text">{{ item.category }}</span>
-        </span>
-
+        <span class="row-cat">{{ item.category || '未分类' }}</span>
+        <span class="row-dot" aria-hidden="true">·</span>
         <span class="row-time">{{ shortTime(item.created_at) }}</span>
       </span>
     </button>
@@ -89,24 +89,25 @@ const showStatus = computed(() => props.item.status !== 'ready')
 }
 
 .row {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-3) var(--space-3) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   text-align: left;
   cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out);
 }
 
 .row:hover {
-  background: var(--c-bg-1);
+  background: var(--c-bg-2);
 }
 
 .row:focus-visible {
@@ -114,22 +115,42 @@ const showStatus = computed(() => props.item.status !== 'ready')
   box-shadow: var(--focus-ring);
 }
 
-/* 选中态：底色 + 主色边，位置指示在任何主题下都明确 */
+/* 选中态（v0.7）：柔底 + 左侧 3px 主色竖条，去掉描边 —— 选中靠位置与色条表达，
+   不再给每一行加「卡片套卡片」的边框 */
 .row.on {
   background: var(--c-primary-soft);
-  border-color: var(--c-primary-border);
+}
+
+.row.on::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--c-primary);
 }
 
 /* 一行里的第一眼。改前是 --fs-md(14)/500，与摘要只差 1px 字号，层级全靠字重硬撑。
    升到 --fs-lg 并加重：一行里先看到标题，再看到摘要，最后才是元信息。 */
+.row-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .row-title {
+  flex: 1 1 auto;
+  min-width: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-row-title);
   font-weight: 600;
-  line-height: var(--lh-title);
+  line-height: 1.38;
   color: var(--c-text-1);
 }
 
@@ -146,11 +167,65 @@ const showStatus = computed(() => props.item.status !== 'ready')
 .row-meta {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-  font-size: var(--fs-sm);
+  gap: 5px;
+  margin-top: 1px;
+  font-size: var(--fs-xs);
   color: var(--c-text-3);
   min-width: 0;
+}
+
+.row-cat {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-dot {
+  flex: none;
+  color: var(--c-text-3);
+}
+
+/* 状态退成 6px 小圆点（画板 10）：桌面只看点，手机档带「待整理」小徽章 */
+.row-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: var(--c-text-2);
+  white-space: nowrap;
+}
+
+.row-status-text {
+  display: none;
+}
+
+.row-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c-warning);
+}
+
+.row-status.is-organizing .row-status-dot {
+  background: var(--c-primary);
+  animation: row-status-pulse 1.4s ease-in-out infinite;
+}
+
+.row-status.is-failed .row-status-dot {
+  background: var(--c-danger);
+}
+
+@keyframes row-status-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-status.is-organizing .row-status-dot {
+    animation: none;
+  }
 }
 
 /* 分类名给足预算：改前 96px 的上限在 320px 列里只够两个字，全库的分类名都被截断。
@@ -200,8 +275,48 @@ const showStatus = computed(() => props.item.status !== 'ready')
     opacity: 0.7;
   }
 
+  .row-line {
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-md);
+    background: var(--c-bg-1);
+  }
+
   .row {
     padding: var(--space-3) var(--space-2);
+    gap: 4px;
+  }
+
+  .row.on {
+    background: var(--c-primary-soft);
+    border-color: transparent;
+  }
+
+  .row-status {
+    margin-top: 2px;
+  }
+
+  .row-status-text {
+    display: inline;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--c-warning-soft);
+    color: var(--c-warning-ink);
+    font-size: 10px;
+    line-height: 16px;
+  }
+
+  .row-status.is-organizing .row-status-text {
+    background: var(--c-primary-soft);
+    color: var(--c-primary-ink);
+  }
+
+  .row-status.is-failed .row-status-text {
+    background: var(--c-danger-soft);
+    color: var(--c-danger-ink);
+  }
+
+  .row-meta {
+    font-size: 12px;
   }
 }
 </style>

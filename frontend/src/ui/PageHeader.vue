@@ -63,15 +63,10 @@ defineProps({
   min-width: 0;
 }
 
+/* v0.7（画板 03/04）：页标题直接起排，不再套一枚浅绿图标方块 ——
+   标题本身就是页面身份，图标留给导航轨与行内动作。 */
 .u-ph-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-sm);
-  background: var(--c-primary-soft);
-  color: var(--c-primary-ink);
+  display: none;
 }
 
 .u-ph-text {
@@ -82,7 +77,7 @@ defineProps({
    在桌面窗口里像宣传页的头条。20px 既压得住一排数字，也不会把页眉撑成横幅。 */
 .u-ph-title {
   margin: 0;
-  font-size: var(--fs-xl);
+  font-size: var(--fs-2xl);
   font-weight: 600;
   line-height: var(--lh-tight);
   letter-spacing: var(--ls-title);
@@ -132,7 +127,7 @@ defineProps({
   }
 
   .u-ph-title {
-    font-size: calc(var(--fs-lg) + 1px);
+    font-size: 20px;
   }
 
   /* 说明最多两行：它是「这一页能干什么」的补充，不是状态。

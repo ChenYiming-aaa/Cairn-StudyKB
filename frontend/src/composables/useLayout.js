@@ -34,7 +34,7 @@ const KEY = {
 /** min/max 是 M7 §3.2 给的区间；picker/config 沿用它们原来的固定宽 */
 const DEFAULT = {
   sidebar: { width: 232, min: 200, max: 320 },
-  list: { width: 320, min: 260, max: 420 },
+  list: { width: 336, min: 280, max: 420 },
   picker: { width: 280, min: 220, max: 360 },
   config: { width: 300, min: 240, max: 400 },
 }
@@ -56,7 +56,6 @@ const state = reactive({ ...freshColumns(), panels: { chat: true } })
 
 // 自动收起的这一轮标记：只用于「变窄自动收、变宽自动还」，
 // 用户手动折叠的不该被窗口变宽偷偷展开，所以两者必须分开记
-let autoCollapsed = false
 let booted = false
 
 function clamp(target, width) {
@@ -110,26 +109,15 @@ function hydrate() {
 // 模块加载即对齐一次：默认 232px 写在 CSS 里，存过 300px 的用户不该看到先抖一下
 hydrate()
 
-/** 窗口变窄自动收成窄条；用户动过就不再自动收（M7 §3.3 前两档） */
+/**
+ * 保留外壳安装入口（App.vue 调它）。
+ *
+ * v0.7 起「左栏」不再是一列常驻侧栏，而是知识库的筛选抽屉 —— 抽屉开关由
+ * `sidebar.collapsed` 驱动，窗口变宽时自动展开会在用户没点的情况下弹出抽屉。
+ * 所以这里不再按窗口宽度自动开合（列表栏等其余列本来也不靠它）。
+ */
 export function installResponsiveLayout() {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {}
-  const mq = window.matchMedia('(max-width: 1199px)')
-  const sync = () => {
-    if (mq.matches) {
-      if (!state.sidebar.touched && !state.sidebar.collapsed) {
-        state.sidebar.collapsed = true
-        autoCollapsed = true
-        apply()
-      }
-    } else if (autoCollapsed) {
-      state.sidebar.collapsed = false
-      autoCollapsed = false
-      apply()
-    }
-  }
-  sync()
-  mq.addEventListener('change', sync)
-  return () => mq.removeEventListener('change', sync)
+  return () => {}
 }
 
 export function useLayout() {
@@ -160,7 +148,6 @@ export function useLayout() {
     toggle: (target) => {
       state[target].collapsed = !state[target].collapsed
       state[target].touched = true
-      autoCollapsed = false
       apply()
       persist(target)
     },
@@ -169,7 +156,6 @@ export function useLayout() {
       if (!state[target].collapsed) return
       state[target].collapsed = false
       state[target].touched = true
-      autoCollapsed = false
       apply()
       persist(target)
     },
@@ -178,7 +164,6 @@ export function useLayout() {
       if (state[target].collapsed) return
       state[target].collapsed = true
       state[target].touched = true
-      autoCollapsed = false
       apply()
       persist(target)
     },

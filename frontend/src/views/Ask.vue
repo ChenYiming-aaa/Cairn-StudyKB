@@ -162,6 +162,24 @@ const answerParts = computed(() => {
   return parts
 })
 
+/**
+ * 回答后的「接着问」（v0.7）：两个可点的追问，点一下直接走现有提问入口。
+ * 不调新接口、不新增字段 —— 只是在回答之后把下一步最容易问出口的两句放在手边。
+ */
+const followUps = computed(() => {
+  if (!answer.value || asking.value || noResult.value) return []
+  const first = (sources.value[0] && sources.value[0].item_title) || ''
+  const list = []
+  if (first) list.push(`把「${first}」里的关键做法展开说说`)
+  list.push('这几条来源之间有什么相同点和不同点？')
+  return list.slice(0, 2)
+})
+
+function askFollowUp(text) {
+  question.value = text
+  submit()
+}
+
 /** 片段里高亮关键词：只做纯文本切分，不拼 HTML（XSS 无入口） */
 function snippetParts(text, keyword) {
   const body = text || ''
@@ -449,6 +467,7 @@ watch(question, () => {
           @keydown.enter="onEnter"
         />
         <div class="ask-actions">
+          <span class="ask-hint">Enter {{ tab === 'ask' ? '提问' : '搜索' }} · Shift + Enter 换行</span>
           <button v-if="asking" class="btn btn-sm" type="button" @click="stop">停止</button>
           <!-- 在飞的时候禁用：提问走流式、搜索走一次请求，重复点会打两次请求且答案互相覆盖 -->
           <button
@@ -485,61 +504,87 @@ watch(question, () => {
           历史记录 · {{ shortTime(currentRecord.created_at) }}（不是刚问的，不会重新调模型）
         </p>
 
-        <p v-if="sources.length" class="stats">
-          命中 {{ matchCount }} 段原文 · 来自 {{ itemCount }} 条内容
-        </p>
+        <div class="qa-stage">
+          <div class="qa-main">
+            <p v-if="sources.length" class="stats">
+              命中 {{ matchCount }} 段原文 · 来自 {{ itemCount }} 条内容
+            </p>
 
-        <article v-if="answer" class="answer" :class="{ dim: noResult }">
-          <template v-for="(part, index) in answerParts" :key="index">
-            <!-- 引用号越界（模型写成 [9] 但只有 8 段）：没有对应来源就不渲染成按钮 ——
-                 一个「看着能点、点了没反应」的东西比一个灰色号更让人怀疑整段答案（L 组） -->
-            <button
-              v-if="part.cite && sources[part.cite - 1]"
-              class="cite"
-              type="button"
-              :title="sources[part.cite - 1]?.item_title || ''"
-              @click="jump(sources[part.cite - 1])"
-            >
-              [{{ part.cite }}]
-            </button>
-            <span
-              v-else-if="part.cite"
-              class="cite cite-lost"
-              title="这条引用找不到对应原文，可能来自上一版回答"
-            >[{{ part.cite }}]</span>
-            <template v-else>{{ part.text }}</template>
-          </template>
-        </article>
+            <article v-if="answer" class="answer" :class="{ dim: noResult }">
+              <template v-for="(part, index) in answerParts" :key="index">
+                <!-- 引用号越界（模型写成 [9] 但只有 8 段）：没有对应来源就不渲染成按钮 ——
+                     一个「看着能点、点了没反应」的东西比一个灰色号更让人怀疑整段答案 -->
+                <button
+                  v-if="part.cite && sources[part.cite - 1]"
+                  class="cite"
+                  type="button"
+                  :title="sources[part.cite - 1]?.item_title || ''"
+                  @click="jump(sources[part.cite - 1])"
+                >
+                  [{{ part.cite }}]
+                </button>
+                <span
+                  v-else-if="part.cite"
+                  class="cite cite-lost"
+                  title="这条引用找不到对应原文，可能来自上一版回答"
+                >[{{ part.cite }}]</span>
+                <template v-else>{{ part.text }}</template>
+              </template>
+            </article>
 
-        <!-- 零命中不是死路（3-2）：同页「原文命中」零命中给了两个出口，这里也要给。
-             此前只剩一句「知识库中没有找到相关内容」，整页没有一个能点的下一步，
-             用户得自己想到去顶栏采集，且那句话带不过去 -->
-        <div v-if="noResult" class="state-actions ask-next">
-          <button class="btn btn-sm" type="button" @click="searchInstead">改成原文命中</button>
-          <button class="btn btn-ghost btn-sm" type="button" @click="openPaste(question)">采集这条内容</button>
-        </div>
+            <!-- 零命中不是死路（3-2）：同页「原文命中」零命中给了两个出口，这里也要给。 -->
+            <div v-if="noResult" class="state-actions ask-next">
+              <button class="btn btn-sm" type="button" @click="searchInstead">改成原文命中</button>
+              <button class="btn btn-ghost btn-sm" type="button" @click="openPaste(question)">采集这条内容</button>
+            </div>
 
-        <p v-if="askError" class="state-error">{{ askError }}</p>
+            <p v-if="askError" class="state-error">{{ askError }}</p>
 
-        <section v-if="sources.length" class="sources">
-          <h2 class="section-title">来源</h2>
-          <ol class="source-list">
-            <li v-for="source in sources" :key="source.chunk_id">
-              <button class="source" type="button" @click="jump(source)">
-                <span class="source-n">[{{ source.n }}]</span>
-                <span class="source-body">
-                  <span class="source-title">{{ source.item_title }}</span>
-                  <span class="source-snippet">{{ source.snippet }}</span>
-                </span>
-                <span class="source-tag">{{ source.source === 'note' ? '笔记' : '原文' }}</span>
+            <!-- 接着问（v0.7）：回答之后给两句可点的追问 -->
+            <div v-if="followUps.length" class="follow-ups" role="group" aria-label="接着问">
+              <span class="follow-ups-label">接着问</span>
+              <button
+                v-for="text in followUps"
+                :key="text"
+                class="follow-up"
+                type="button"
+                @click="askFollowUp(text)"
+              >
+                {{ text }}
               </button>
-            </li>
-          </ol>
-        </section>
+            </div>
 
-        <div v-else-if="!answer && !asking && !askError" class="state">
-          <p class="state-title">试着问一个具体问题</p>
-          <p>只从你的内容里找，找不到就说没有</p>
+            <div v-if="!answer && !asking && !askError && !sources.length" class="state">
+              <p class="state-title">试着问一个具体问题</p>
+              <p>只从你的内容里找，找不到就说没有</p>
+            </div>
+          </div>
+
+          <!-- 来源证据栏（v0.7）：宽屏独立一栏（360px），不再和回答上下抢同一条 920px 栏；
+               窄屏回到回答下方，编号与引用 chip 一一对应 -->
+          <aside v-if="sources.length" class="sources qa-sources" aria-label="来源证据">
+            <div class="sources-head">
+              <h2 class="section-title">来源</h2>
+              <span class="sources-count">{{ sources.length }} 条</span>
+            </div>
+            <p class="sources-sub">点击来源，回到原文对应段落。</p>
+            <ol class="source-list">
+              <li v-for="source in sources" :key="source.chunk_id">
+                <button class="source" type="button" @click="jump(source)">
+                  <span class="source-n">{{ source.n }}</span>
+                  <span class="source-body">
+                    <span class="source-title">{{ source.item_title }}</span>
+                    <span class="source-snippet">{{ source.snippet }}</span>
+                  </span>
+                  <span class="source-tag">{{ source.source === 'note' ? '笔记' : '原文' }}</span>
+                  <span class="source-foot">
+                    <span>{{ source.source === 'note' ? '笔记' : '原文' }}<template v-if="source.position !== null && source.position !== undefined"> · 第 {{ source.position + 1 }} 段</template></span>
+                    <span class="source-go">回到原文 <span aria-hidden="true">→</span></span>
+                  </span>
+                </button>
+              </li>
+            </ol>
+          </aside>
         </div>
       </template>
 
@@ -700,7 +745,14 @@ watch(question, () => {
   right: var(--space-3);
   bottom: var(--space-3);
   display: flex;
+  align-items: center;
   gap: var(--space-2);
+}
+
+.ask-hint {
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+  white-space: nowrap;
 }
 
 .hint-line {
@@ -803,6 +855,39 @@ watch(question, () => {
   text-align: left;
 }
 
+/* v0.7 画板 04：来源卡片 = 编号方章 + 标题 + 摘录 + 底行（位置 / 回到原文 →） */
+.sources-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.sources-head .section-title {
+  margin: 0;
+}
+
+.sources-count {
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.sources-sub {
+  margin: 4px 0 var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+}
+
+.source {
+  position: relative;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+}
+
 .source:hover,
 .hit:hover {
   border-color: var(--c-primary-border);
@@ -811,8 +896,16 @@ watch(question, () => {
 
 .source-n {
   flex: none;
-  font-size: var(--fs-xs);
-  color: var(--c-primary-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  font-size: 11px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -840,9 +933,33 @@ watch(question, () => {
 }
 
 .source-tag {
-  flex: none;
-  font-size: var(--fs-xs);
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--c-bg-2);
+  font-size: 11px;
+  color: var(--c-text-2);
+}
+
+.source-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  font-size: 11px;
   color: var(--c-text-3);
+}
+
+.source-go {
+  color: var(--c-primary-ink);
+  font-weight: 500;
+}
+
+.source:hover .source-go {
+  text-decoration: underline;
 }
 
 .hit {
@@ -936,6 +1053,17 @@ watch(question, () => {
     padding: var(--space-3) var(--space-3) var(--space-6);
   }
 
+  /* 顶栏已经写着「检索」：页头只留「检索问答」这一行标题与「历史」入口 ——
+     那句两行说明收掉，把首屏让给下面的输入框与答案。 */
+  .ask-page :deep(.u-ph-sub) {
+    display: none;
+  }
+
+  /* 键盘提示是桌面专属（手机是软键盘的回车键），不占输入框右下角 */
+  .ask-hint {
+    display: none;
+  }
+
   /* 抽屉在手机上是整幅，页面不再让位（桌面那条 min-width:1100 的规则本就不生效，
      这里只是把「万一」写死） */
   .ask-page.with-drawer {
@@ -983,6 +1111,100 @@ watch(question, () => {
 
   .hit-head {
     flex-wrap: wrap;
+  }
+}
+
+/* ── v0.7：回答 + 来源证据栏 ── */
+.qa-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.qa-main {
+  min-width: 0;
+}
+
+/* 宽窗：内容列从 920 放宽到 1260，回答列 + 360px 证据栏并排；
+   证据栏吸在视口里，边读回答边核对来源，不用上下滚 */
+@media (min-width: 1200px) {
+  .ask-inner {
+    max-width: 1260px;
+  }
+
+  .qa-stage {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: start;
+  }
+
+  .qa-sources {
+    position: sticky;
+    top: calc(var(--h-topbar) + var(--space-4));
+    max-height: calc(100vh - var(--h-topbar) - var(--space-8));
+    overflow-y: auto;
+    margin-top: var(--space-6);
+    padding-left: var(--space-4);
+    border-left: 1px solid var(--c-border);
+  }
+
+  .qa-sources .section-title {
+    margin-top: 0;
+  }
+
+  .qa-sources {
+    margin-top: 0;
+    padding: var(--space-4);
+    border-left: 1px solid var(--c-border);
+    border-radius: var(--radius-md);
+    background: var(--c-bg-1);
+  }
+}
+
+.follow-ups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.follow-ups-label {
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+}
+
+.follow-up {
+  padding: 7px var(--space-3);
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  background: var(--c-bg-1);
+  color: var(--c-text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.follow-up:hover {
+  border-color: var(--c-line-strong);
+  background: var(--c-bg-2);
+  color: var(--c-text-1);
+}
+
+.follow-up:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+@media (max-width: 899px) {
+  .follow-up {
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
   }
 }
 </style>

@@ -304,3 +304,62 @@
     transition: none;
   }
 }
+
+/* ══ v0.7 纸感收口（2026-12-19）══
+   设置 / 更新曾经是第二套视觉语言（切角面板、霓虹描边、渐变按钮）。
+   结构里值得留的是等宽编号与信息密度；表面、按钮与标题回到纸感令牌：
+   切角去掉、圆角回到 radius、面板用平涂面、外发光全部归零。 */
+.tac {
+  --tac-cut: 0px;
+  --tac-cut-sm: 0px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --tac-sheen: none;
+  --tac-dialog-bg: var(--c-bg-1);
+  --tac-panel-bg: var(--c-surface-1);
+  --tac-btn-bg: var(--c-bg-1);
+  --tac-btn-primary-bg: var(--c-primary);
+  --tac-shadow-dialog: var(--shadow-md);
+  --tac-shadow-panel: none;
+  --tac-accent-glow: transparent;
+  --tac-accent-soft-2: var(--c-primary-soft);
+}
+
+/* 切角与霓虹光晕是控制台皮肤最显眼的两件符号：全部去掉 */
+.tac *,
+.tac *::before,
+.tac *::after {
+  clip-path: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+
+.tac .tac-panel::before {
+  display: none;
+}
+
+.tac .btn,
+.tac .dlg-close {
+  border-radius: var(--radius-sm);
+  background: var(--c-bg-1);
+  box-shadow: none;
+}
+
+.tac .btn-primary {
+  border-color: var(--c-primary);
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  box-shadow: none;
+}
+
+.tac .btn-primary:hover:not(:disabled) {
+  border-color: var(--c-primary-hover);
+  background: var(--c-primary-hover);
+  color: var(--c-on-primary);
+  box-shadow: none;
+}
+
+.tac :is(input, select, textarea) {
+  border-radius: var(--radius-sm);
+}

@@ -348,7 +348,7 @@ watch(
   padding: 22px 24px 18px;
   overflow-y: auto;
   border: 1px solid var(--tac-line);
-  border-radius: 0;
+  border-radius: var(--radius-md);
   background: var(--tac-dialog-bg);
   box-shadow: var(--tac-shadow-dialog);
   clip-path: polygon(
@@ -411,7 +411,7 @@ watch(
   height: 30px;
   padding: 0;
   border: 1px solid var(--tac-line-2);
-  border-radius: 0;
+  border-radius: var(--radius-md);
   background: linear-gradient(180deg, var(--tac-panel-3), var(--tac-inset));
   color: var(--tac-text-2);
   cursor: pointer;

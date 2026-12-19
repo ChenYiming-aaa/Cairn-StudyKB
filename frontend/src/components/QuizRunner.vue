@@ -33,8 +33,11 @@ const props = defineProps({
   restartLabel: { type: String, default: '' },
   // 父组件已经替用户问过「是否继续」时置真：这里静默接上草稿，不再弹第二次
   autoResume: { type: Boolean, default: false },
+  // 复习专注舞台（v0.7 画板 05）：题干 26–30 宋体、选项 62px、唯一吸底主按钮、
+  // 键盘 1–4 / Enter / Esc。只影响这一层的皮与键盘，判定与交卷逻辑不动。
+  focus: { type: Boolean, default: false },
 })
-const emit = defineEmits(['finished', 'restart'])
+const emit = defineEmits(['finished', 'restart', 'exit', 'progress'])
 
 const toast = useToast()
 
@@ -146,14 +149,67 @@ onMounted(() => {
   }
   draftReady = true
   window.addEventListener('beforeunload', onBeforeUnload)
+  emitProgress()
+  if (props.focus) window.addEventListener('keydown', onFocusKey)
 })
 
 onBeforeUnmount(() => {
   saveDraft()
   window.removeEventListener('beforeunload', onBeforeUnload)
+  window.removeEventListener('keydown', onFocusKey)
 })
 
-watch([idx, answers, picked, typed, revealed], saveDraft, { deep: true })
+watch([idx, answers, picked, typed, revealed, phase], saveDraft, { deep: true })
+watch([idx, phase, () => answers.value.length], emitProgress)
+
+/** 把「第几题 / 已答几题 / 当前相位」告诉父组件（侧栏节奏与进度条用） */
+function emitProgress() {
+  emit('progress', {
+    index: idx.value,
+    total: total.value,
+    answered: answers.value.length,
+    phase: phase.value,
+  })
+}
+
+/**
+ * 专注舞台键盘（画板 05）：
+ * - 1–4 选选项（判断题 1=正确 2=错误；多选可连按）；
+ * - Enter 提交答案（已揭示时等于「下一题 / 交卷」）；
+ * - Esc 退出本轮（交给父组件收场）。
+ * 文本框聚焦时不抢数字与 Enter；Esc 任何时候都先交回父组件。
+ */
+function onFocusKey(event) {
+  if (!props.focus) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    emit('exit')
+    return
+  }
+  if (phase.value !== 'answering' || !current.value) return
+  const target = event.target
+  const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+  if (typing) return
+  if (event.key === 'Enter') {
+    if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+    event.preventDefault()
+    if (revealed.value) next()
+    else if (canConfirm.value) confirm()
+    return
+  }
+  const num = Number(event.key)
+  if (!Number.isInteger(num) || num < 1 || num > 4 || revealed.value) return
+  const q = current.value
+  if (q.type === 'short') return
+  if (q.type === 'boolean') {
+    if (num <= 2) chooseBool(num === 1)
+    return
+  }
+  if (!q.options || num > q.options.length) return
+  event.preventDefault()
+  if (q.type === 'multiple') choose(letterOf(num - 1))
+  else choose(letterOf(num - 1))
+}
 
 const isShort = computed(() => current.value?.type === 'short')
 const canConfirm = computed(() => {
@@ -329,7 +385,11 @@ async function judge(item, correct) {
 </script>
 
 <template>
-  <div ref="runnerRef" class="runner" :class="{ 'is-answer': phase === 'answering' && current }">
+  <div
+    ref="runnerRef"
+    class="runner"
+    :class="{ 'is-answer': phase === 'answering' && current, 'is-focus': focus }"
+  >
     <!-- 作答 -->
     <template v-if="phase === 'answering' && current">
       <div class="q-head">
@@ -344,6 +404,7 @@ async function judge(item, correct) {
       </div>
 
       <p class="q-text">{{ current.question }}</p>
+      <p v-if="focus && !revealed" class="focus-hint">先凭记忆选一个，提交后立刻给判定和解析。</p>
 
       <!-- 选项 / 判定 / 主按钮 = 「答题的操作面」。竖屏与桌面它不参与布局
            （display: contents），子元素仍是 .runner 的直接子元素；手机横屏时它才成为右栏。
@@ -409,7 +470,7 @@ async function judge(item, correct) {
 
         <div class="q-actions">
           <button v-if="!revealed" class="btn btn-primary" type="button" :disabled="!canConfirm" @click="confirm">
-            答完了
+            {{ focus ? '提交答案' : '答完了' }}
           </button>
           <button v-else class="btn btn-primary" type="button" @click="next">
             {{ isLast ? '交卷并看结果' : '下一题' }}
@@ -812,6 +873,131 @@ async function judge(item, correct) {
   color: var(--c-primary-ink);
 }
 
+/* ══ 专注舞台（v0.7 画板 05）══
+   只在 Review 页传 focus 时生效：题干 26–30 宋体，选项 62px 高 + 字母圆章，
+   提交按钮占满卡片底部；判定区与结果页沿用原样式。 */
+.runner.is-focus {
+  padding: 0;
+  overflow-y: auto;
+}
+
+.runner.is-focus .q-head {
+  font-size: var(--fs-xs);
+  gap: var(--space-2);
+}
+
+.runner.is-focus .q-step {
+  display: none;
+}
+
+.runner.is-focus .q-tag {
+  background: var(--c-bg-2);
+  color: var(--c-text-2);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.runner.is-focus .q-src {
+  margin-left: 0;
+  max-width: 100%;
+  white-space: normal;
+  color: var(--c-text-3);
+}
+
+.runner.is-focus .q-text {
+  margin: var(--space-4) 0 var(--space-2);
+  font-family: var(--font-reading);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+
+.focus-hint {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--c-text-3);
+}
+
+.runner.is-focus .q-side {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.runner.is-focus .q-body {
+  margin-bottom: var(--space-4);
+}
+
+.runner.is-focus .opts {
+  gap: 12px;
+}
+
+.runner.is-focus .opt {
+  align-items: center;
+  min-height: 62px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--c-bg-1);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+
+.runner.is-focus .opt-key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--c-border);
+  border-radius: 50%;
+  background: var(--c-bg-1);
+  color: var(--c-text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.runner.is-focus .opt.on .opt-key {
+  border-color: var(--c-primary);
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+}
+
+.runner.is-focus .opt.right .opt-key {
+  border-color: var(--c-success);
+  background: var(--c-success);
+  color: var(--c-on-success, #fff);
+}
+
+.runner.is-focus .opt.wrong .opt-key {
+  border-color: var(--c-danger);
+  background: var(--c-danger);
+  color: var(--c-on-danger);
+}
+
+.runner.is-focus .q-actions {
+  margin-top: auto;
+  padding-top: var(--space-4);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.runner.is-focus .q-actions .btn {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 10px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.runner.is-focus .q-actions .q-hint {
+  text-align: center;
+}
+
 /* ── 手机档 ──
    答题是这个应用最需要「专心」的一屏：题干、选项、按钮三者之间不能有横向挤压。
    桌面那套 24px 页边距 + 40% 宽的出处列，在 390 宽下会把题干压成一条竖缝。 */
@@ -1048,6 +1234,30 @@ async function judge(item, correct) {
 
   .q-actions .btn {
     min-height: 44px;
+  }
+}
+
+@media (max-width: 899px) {
+  .runner.is-focus {
+    padding: 0;
+  }
+
+  .runner.is-focus .q-text {
+    margin-top: var(--space-3);
+    font-size: 23px;
+    line-height: 1.45;
+  }
+
+  .runner.is-focus .opt {
+    min-height: 58px;
+    padding: 12px 14px;
+  }
+
+  .runner.is-focus .q-actions {
+    position: sticky;
+    bottom: 0;
+    padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--c-bg-0);
   }
 }
 </style>

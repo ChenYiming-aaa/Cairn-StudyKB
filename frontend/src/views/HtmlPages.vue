@@ -231,7 +231,7 @@ onMounted(() => {
   <div class="html-page" :class="{ 'with-drawer': historyOpen, 'is-picker-open': pickerOpen }">
     <PageHeader
       title="学习页"
-      sub="挑几条内容，生成一份能离线打开的单文件页面"
+      sub="把几条内容装订成一份离线 HTML"
       icon="export"
     >
       <Button
@@ -384,7 +384,7 @@ onMounted(() => {
         <div v-else class="stage-empty state">
           <Icon name="export" :size="28" class="state-icon" />
           <p class="state-title">还没有生成</p>
-          <p>在左侧勾选内容，再点「生成学习页」</p>
+          <p>{{ isMobile ? '点「选内容」勾几条，再点「生成学习页」' : '在左侧勾选内容，再点「生成学习页」' }}</p>
         </div>
       </section>
     </div>
@@ -746,6 +746,11 @@ body.is-resizing .html-body {
 @media (max-width: 899px) {
   .html-page {
     padding: var(--space-2) var(--space-3) var(--space-2);
+  }
+
+  /* 手机档：页头只留「学习页」与「历史」，说明句让给下面的选择器、标题与预览 */
+  .html-page :deep(.u-ph-sub) {
+    display: none;
   }
 
   .html-body {

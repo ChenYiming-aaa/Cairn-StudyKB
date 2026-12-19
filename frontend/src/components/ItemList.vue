@@ -34,6 +34,11 @@ const props = defineProps({
   pendingCount: { type: Number, default: 0 },
   organizing: { type: Boolean, default: false },
   filtered: { type: Boolean, default: false },
+  // v0.7 筛选抽屉：是否展开（只用于按钮的 aria-expanded）
+  filtersOpen: { type: Boolean, default: false },
+  // 状态快筛（v0.7 画板 10）：全部 / 待整理 / 已整理，与筛选抽屉里的状态段同源
+  status: { type: String, default: '' },
+  counts: { type: Object, default: () => ({ total: 0, pending: 0, ready: 0 }) },
   // 最近采集的 3 条（不受当前筛选影响）：列表因筛选变空时用来「跳回去」
   recent: { type: Array, default: () => [] },
   // [{ id, name, item_count }]：批量移入的下拉用它列出目标工作区
@@ -49,6 +54,10 @@ const emit = defineEmits([
   'download', 'delete',
   // 「只搜标题」提示里的出路（2026-11-17）：本组件不碰路由，交给 Knowledge 跳检索页
   'open-search',
+  // v0.7：打开左侧筛选抽屉（桌面档入口；手机档工具条另有按钮）
+  'open-filters',
+  // v0.7：列表头的状态快筛
+  'status',
 ])
 
 const keyword = ref(props.q)
@@ -103,34 +112,86 @@ function clearKeyword() {
 
 <template>
   <SidePanel target="list" class="list-panel" title="内容列表">
+    <!-- v0.7 画板 10：列表列自己的页头（知识库 + 条数 + 今日胶囊）
+         桌面档没有横顶栏，标题与今日入口都收进这一列 -->
+    <div class="list-head">
+      <div class="list-head-row">
+        <h1 class="list-title">知识库</h1>
+        <div class="list-meta">
+          <span>{{ total }} 条{{ filtered ? '（已筛选）' : '' }}</span>
+        </div>
+      </div>
+      <slot name="header" />
+    </div>
     <div class="list-toolbar">
-      <!-- 搜索：图标在左、清空在右，标签对屏幕阅读器可见即可（搜索框的用途由占位符与图标共同表达） -->
-      <div class="search">
-        <Icon name="search" :size="16" class="search-icon" />
-        <input
-          v-model="keyword"
-          class="input search-input"
-          type="search"
-          placeholder="搜索标题"
-          aria-label="搜索标题"
-          @input="onInput"
-        />
+      <div class="list-search-row">
+        <!-- 搜索：图标在左、清空在右，标签对屏幕阅读器可见即可（搜索框的用途由占位符与图标共同表达） -->
+        <div class="search">
+          <Icon name="search" :size="16" class="search-icon" />
+          <input
+            v-model="keyword"
+            class="input search-input"
+            type="search"
+            placeholder="搜索标题"
+            aria-label="搜索标题"
+            @input="onInput"
+          />
+          <button
+            v-if="keyword"
+            class="search-clear"
+            type="button"
+            title="清空"
+            aria-label="清空搜索"
+            @click="clearKeyword"
+          >
+            <Icon name="x" :size="16" />
+          </button>
+        </div>
+
+        <!-- v0.7：筛选不再常驻一列，从这里打开左侧抽屉；有筛选生效时带主色点 -->
         <button
-          v-if="keyword"
-          class="search-clear"
+          class="list-filter-btn"
+          :class="{ 'is-on': filtered }"
           type="button"
-          title="清空"
-          aria-label="清空搜索"
-          @click="clearKeyword"
+          title="筛选分类、标签与状态"
+          aria-label="筛选分类、标签与状态"
+          aria-controls="kb-filters"
+          :aria-expanded="filtersOpen"
+          @click="emit('open-filters')"
         >
-          <Icon name="x" :size="16" />
+          <Icon name="filter" :size="16" />
+          <span v-if="filtered" class="list-filter-dot" aria-hidden="true" />
         </button>
       </div>
 
-      <div class="list-meta">
-        <span class="list-count">{{ total }} 条{{ filtered ? '（已筛选）' : '' }}</span>
+      <!-- 状态快筛（画板 10）：全部 / 待整理 / 已整理 —— 与筛选抽屉同口径，
+           点一下只改这一维，不打开抽屉 -->
+      <div class="status-chips" role="group" aria-label="按状态快筛">
+        <button
+          class="status-chip"
+          :class="{ on: !status }"
+          type="button"
+          :aria-pressed="!status"
+          @click="emit('status', '')"
+        >全部</button>
+        <button
+          class="status-chip"
+          :class="{ on: status === 'pending' }"
+          type="button"
+          :aria-pressed="status === 'pending'"
+          @click="emit('status', status === 'pending' ? '' : 'pending')"
+        >待整理 {{ counts.pending ?? 0 }}</button>
+        <button
+          class="status-chip"
+          :class="{ on: status === 'ready' }"
+          type="button"
+          :aria-pressed="status === 'ready'"
+          @click="emit('status', status === 'ready' ? '' : 'ready')"
+        >已整理 {{ counts.ready ?? 0 }}</button>
+      </div>
+
+      <div v-if="pendingCount > 0" class="list-organize">
         <Button
-          v-if="pendingCount > 0"
           variant="ghost"
           size="sm"
           :loading="organizing"
@@ -140,12 +201,6 @@ function clearKeyword() {
         </Button>
       </div>
     </div>
-
-    <!-- 后端单次最多给 50 条，界面却按全量措辞显示总数：不说明的话，用户会以为
-         「第 51 条之后没导进来」或者「丢了」，而这两件事他在界面上都证伪不了 -->
-    <p v-if="total > items.length" class="list-truncated">
-      显示前 {{ items.length }} 条 / 共 {{ total }} 条
-    </p>
 
     <BulkBar
       v-if="picked.length"
@@ -219,6 +274,11 @@ function clearKeyword() {
         />
       </ul>
     </div>
+
+    <!-- 列表底部：说清「当前列出多少 / 总共多少」（画板 10：最近 6 条 · 共 41 条内容） -->
+    <p v-if="!loading && items.length" class="list-foot">
+      最近 {{ items.length }} 条 · 共 {{ total }} 条内容
+    </p>
   </SidePanel>
 </template>
 
@@ -227,22 +287,165 @@ function clearKeyword() {
    .list-panel 这个类同时是 <1000px 浮层化的 CSS 钩子（见 styles/app.css）。 */
 .list-panel {
   min-height: 0;
+  width: 100%;
+}
+
+/* ── 列表列页头（v0.7 画板 10）── */
+.list-head {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3) 0;
+}
+
+.list-head-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.list-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: var(--lh-title);
+  letter-spacing: var(--ls-title);
+  color: var(--c-text-1);
+}
+
+.list-head .list-meta {
+  min-height: 0;
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .list-toolbar {
   flex: 0 0 auto;
-  padding: var(--space-4) var(--space-3) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--c-border);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
+}
+
+/* 状态快筛：与左栏抽屉同口径，但只占一行，点一下只改状态这一维 */
+.status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.status-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--c-text-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.status-chip:hover {
+  background: var(--c-bg-2);
+  color: var(--c-text-1);
+}
+
+.status-chip.on {
+  border-color: var(--c-primary-border);
+  background: var(--c-primary-soft);
+  color: var(--c-primary-ink);
+  font-weight: 600;
+}
+
+.status-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.list-organize {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -2px;
+}
+
+.list-foot {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── 搜索框 ── */
+.list-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .search {
   position: relative;
   display: flex;
   align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.list-filter-btn {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-bg-1);
+  color: var(--c-text-2);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.list-filter-btn:hover {
+  background: var(--c-bg-2);
+  color: var(--c-text-1);
+}
+
+.list-filter-btn.is-on {
+  border-color: var(--c-primary-border);
+  background: var(--c-primary-soft);
+  color: var(--c-primary-ink);
+}
+
+.list-filter-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.list-filter-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c-primary);
 }
 
 .search-icon {
@@ -412,9 +615,42 @@ function clearKeyword() {
    原来 8px 的列表内边距 + 12px 的工具栏内边距，在桌面是两栏之间的呼吸，
    在手机上会变成「内容比标题还靠里」的错位。 */
 @media (max-width: 899px) {
+  /* 手机档（画板 06）：筛选按钮在搜索框右侧，44×44 触控 */
+  .list-filter-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .search-input {
+    min-height: 44px;
+  }
+
+  .list-head {
+    padding: var(--space-2) var(--space-3) 0;
+    gap: 0;
+  }
+
+  .list-head-row {
+    display: none;
+  }
+
+  /* 手机档：状态快筛收进筛选抽屉 —— 顶上的今日胶囊已经给了待整理 / 待复习，
+     搜索框下面再排三颗胶囊就把列表首屏压到只剩 4 行。状态筛选仍在筛选抽屉里。 */
+  .status-chips {
+    display: none;
+  }
+
   .list-toolbar {
-    padding: var(--space-3) var(--space-3) var(--space-2);
+    padding: var(--space-2) var(--space-3) var(--space-2);
     gap: var(--space-2);
+  }
+
+  .status-chip {
+    height: 34px;
+  }
+
+  .list-foot {
+    padding: var(--space-2) var(--space-3) calc(var(--space-3) + var(--tabbar-h));
   }
 
   .rows {

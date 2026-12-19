@@ -9,10 +9,10 @@
 退出码：0 全绿 / 1 有用例失败 / 2 环境不满足（缺 dist、缺浏览器）
 
 覆盖（M7 §4 T7.7 的六条，加上一页两处文案细节）：
-  1. 左栏默认只显示 8 个标签 chip
+  1. 筛选抽屉里默认只显示 8 个标签 chip（先点列表头筛选按钮打开）
   2. 点「显示全部」后 chip 数 = 接口返回的标签总数
-  3. Ctrl+B 折叠后左栏 ≤ 48px，刷新后仍 ≤ 48px
-  4. 拖拽手柄改宽后刷新仍保持
+  3. Ctrl+B 开合筛选抽屉（v0.7 前是折叠左栏），刷新后仍收起
+  4. 抽屉右缘拖拽手柄改宽后刷新仍保持
   5. 内容列表收起后详情区域变宽
   6. 逐页 innerText 不出现 `docs/dev/文案规范.md` §6 的禁止词
   6b. 采集面板（T9.8）两个 tab 与文件卡片的文案同样过一遍：面板是模态，
@@ -325,6 +325,18 @@ def main() -> int:
             bar_text = page.inner_text(".today-bar")
             check("今日条的待整理写明「全库」口径", "待整理·全库" in bar_text, bar_text.splitlines()[0][:80])
 
+            # v0.7：筛选从常驻左栏改成左侧抽屉（默认收起）。先点列表头的筛选按钮打开它，
+            # 之后左栏内容的断言（标签云 / 状态计数 / 分类手风琴 / 工作区）全部照旧。
+            check("筛选抽屉默认收起（不占阅读宽度）",
+                  page.locator(".knowledge-page.is-filter-open").count() == 0
+                  and page.locator("aside[aria-label='知识库导航']").get_attribute("aria-hidden") == "true")
+            page.locator(".list-filter-btn").click()
+            page.wait_for_selector(".knowledge-page.is-filter-open")
+            page.wait_for_timeout(350)
+            check("点列表头筛选按钮打开抽屉",
+                  page.locator("aside[aria-label='知识库导航']").is_visible()
+                  and page.locator(".list-filter-btn").get_attribute("aria-expanded") == "true")
+
             # ── 1 / 2 左栏标签云 ─────────────────────────────
             chips = page.locator("aside[aria-label='知识库导航'] .chips .chip")
             count = chips.count()
@@ -393,6 +405,22 @@ def main() -> int:
             # 判据在接口侧独立核对（GET /api/workspaces），不信界面自己算的账。
             side = "aside[aria-label='知识库导航']"
 
+            def set_filters(open_: bool) -> None:
+                """筛选抽屉开关（v0.7）：它默认收起、打开时带遮罩盖住列表。
+                点列表里的批量勾选前必须先收起（否则抽屉/遮罩会接住点击 —— 真实用户也一样）。"""
+                is_open = page.locator(".knowledge-page.is-filter-open").count() > 0
+                if is_open == open_:
+                    return
+                if open_:
+                    page.locator(".list-filter-btn").click()
+                    page.wait_for_selector(".knowledge-page.is-filter-open")
+                else:
+                    page.keyboard.press("Escape")
+                    page.wait_for_function(
+                        "() => !document.querySelector('.knowledge-page.is-filter-open')"
+                    )
+                page.wait_for_timeout(350)
+
             def make_ws(name: str) -> None:
                 # 2026-12-04：新建从「左栏一行输入框」改成模态窗口（WorkspaceDialog）
                 page.locator(f"{side} .ws").get_by_role("button", name="新建工作区").click()
@@ -429,8 +457,10 @@ def main() -> int:
             check("工作区段第一行叫「全部工作区」",
                   first_ws.startswith("全部工作区"), first_ws.splitlines()[0][:40])
 
+            set_filters(False)
             put_three("数据结构", 0)
             put_three("英语二", 3)
+            set_filters(True)
             api_ws = get_json(base, "api/workspaces")
             counts = {w["name"]: w["item_count"] for w in api_ws["items"]}
             check("勾选批量移入后各放 3 条", counts == {"数据结构": 3, "英语二": 3}, str(counts))
@@ -481,6 +511,7 @@ def main() -> int:
             # 详情里的下拉：把一条移回「未归类」，列表与左栏要跟着变
             ws_row("数据结构（改）").locator(".node").click()
             page.wait_for_timeout(600)
+            set_filters(False)
             page.locator(".list-body .row").first.click()
             page.wait_for_timeout(600)
             # 详情那两个下拉的可访问名不同：一个是「把这条移到哪个工作区」（带「归到」标签），
@@ -490,6 +521,7 @@ def main() -> int:
             api_ws = get_json(base, "api/workspaces")
             left = {w["name"]: w["item_count"] for w in api_ws["items"]}
             check("详情下拉能把一条移回「未归类」", left.get("数据结构（改）") == 2, str(left))
+            set_filters(True)
             check("移出后左栏那个数字跟着变",
                   int(ws_row("数据结构（改）").locator(".count").inner_text()) == 2,
                   ws_row("数据结构（改）").locator(".count").inner_text())
@@ -502,7 +534,7 @@ def main() -> int:
             # 而不是把整份文字平铺成一段。判据落在渲染出来的 DOM 上（.doc / .raw 二选一），
             # 只看"有没有字"是过不了这一关的。
             page.goto(base, wait_until="networkidle")
-            page.locator(".topbar").get_by_role("button", name="采集内容").click()
+            page.locator(".rail").get_by_role("button", name="采集内容").click()
             page.wait_for_selector("dialog[open]")
             page.get_by_role("button", name="文件与链接").click()
             page.wait_for_timeout(300)
@@ -779,20 +811,35 @@ def main() -> int:
             check("摘要页签的正文标题叫「要点」而不是「关键点」",
                   "要点" in titles and "关键点" not in titles, str(titles))
 
-            # ── 3 Ctrl+B 折叠 + 刷新保持 ──────────────────────
+            # ── 3 Ctrl+B 开合筛选抽屉 + 刷新保持 ──────────────
+            # v0.7：Ctrl+B（管左栏开合）现在就是筛选抽屉的开合。
+            # 先确认「关」，再走一遍 开 → 关 → 刷新后仍关。
+            for _ in range(2):
+                if not page.locator(".knowledge-page.is-filter-open").count():
+                    break
+                page.keyboard.press("Control+b")
+                page.wait_for_timeout(400)
+            check("抽屉已收起", page.locator(".knowledge-page.is-filter-open").count() == 0)
             page.keyboard.press("Control+b")
-            page.wait_for_timeout(400)
-            folded = width_of(page, "aside[aria-label='知识库导航']")
-            check("Ctrl+B 后左栏 ≤ 48px", 0 < folded <= 48, f"{folded}px")
+            page.wait_for_timeout(500)
+            check("Ctrl+B 打开筛选抽屉", page.locator(".knowledge-page.is-filter-open").count() == 1)
+            check("打开后抽屉可见", page.locator("aside[aria-label='知识库导航']").is_visible())
+            page.keyboard.press("Control+b")
+            page.wait_for_timeout(500)
+            check("再按 Ctrl+B 收起抽屉", page.locator(".knowledge-page.is-filter-open").count() == 0)
+            check("收起后抽屉对读屏隐藏",
+                  page.locator("aside[aria-label='知识库导航']").get_attribute("aria-hidden") == "true")
             page.reload(wait_until="networkidle")
             page.wait_for_timeout(500)
-            check("刷新后仍 ≤ 48px", width_of(page, "aside[aria-label='知识库导航']") <= 48,
-                  f"{width_of(page, 'aside[aria-label=\"知识库导航\"]')}px")
-            check("窄条里有「待整理」入口", page.locator("aside[aria-label='知识库导航'] .rail-btn").count() >= 3)
+            page.wait_for_function(
+                "() => document.querySelectorAll('.status-filter .row').length >= 1", timeout=10000
+            )
+            rows_count = page.locator("aside[aria-label='知识库导航'] .status-filter .row").count()
+            check("抽屉里有「待整理」入口", rows_count >= 2, f"{rows_count} 行")
 
-            # ── 4 拖拽改宽 + 刷新保持 ─────────────────────────
-            page.locator(".topbar").get_by_role("button", name="展开左栏").click()
-            page.wait_for_timeout(400)
+            # ── 4 抽屉拖拽改宽 + 刷新保持 ───────────────────────
+            page.locator(".list-filter-btn").click()
+            page.wait_for_timeout(500)
             before = width_of(page, "aside[aria-label='知识库导航']")
             handle = page.locator("aside[aria-label='知识库导航'] .split-handle")
             box = handle.bounding_box()
@@ -802,15 +849,20 @@ def main() -> int:
             page.mouse.up()
             page.wait_for_timeout(300)
             dragged = width_of(page, "aside[aria-label='知识库导航']")
-            check("拖手柄 +40 左右改宽", 30 <= dragged - before <= 50, f"{before} → {dragged}")
+            check("拖手柄 +40 左右改宽（抽屉宽度）", 30 <= dragged - before <= 50, f"{before} → {dragged}")
             page.reload(wait_until="networkidle")
             page.wait_for_timeout(400)
-            check("宽度刷新后保持", abs(width_of(page, "aside[aria-label='知识库导航']") - dragged) < 2,
-                  f"{width_of(page, 'aside[aria-label=\"知识库导航\"]')}px")
+            # 刷新后抽屉收起了（宽度收到窄条值）；重新展开再量宽度
+            page.locator(".list-filter-btn").click()
+            page.wait_for_timeout(500)
+            after_w = width_of(page, "aside[aria-label='知识库导航']")
+            check("宽度刷新后保持", abs(after_w - dragged) < 2, f"刷新后 {after_w}px / 拖后 {dragged}px")
             page.locator("aside[aria-label='知识库导航'] .split-handle").dblclick()
             page.wait_for_timeout(300)
             check("双击手柄回到 232", abs(width_of(page, "aside[aria-label='知识库导航']") - 232) < 3,
-                  f"{width_of(page, 'aside[aria-label=\"知识库导航\"]')}px")
+                  f"{width_of(page, 'aside[aria-label=\'知识库导航\']')}px")
+            page.keyboard.press("Control+b")
+            page.wait_for_timeout(400)
 
             # ── 5 列表收起 → 详情变宽 ─────────────────────────
             detail_before = width_of(page, ".detail")
@@ -825,7 +877,7 @@ def main() -> int:
             page.wait_for_timeout(400)
             check("列表收起态刷新后保持", width_of(page, "aside[aria-label='内容列表']") == 0,
                   f"{width_of(page, 'aside[aria-label=\"条目列表\"]')}px")
-            page.locator(".topbar").get_by_role("button", name="展开列表").click()
+            page.locator(".knowledge-page").get_by_role("button", name="展开列表").click()
             page.wait_for_timeout(400)
 
             # ── 6 逐页禁止词 ─────────────────────────────────
@@ -848,7 +900,7 @@ def main() -> int:
             # ── 6b 采集面板（T9.8 改造后的两个 tab）─────────────
             # 面板是模态，不在任何路由的 innerText 里；不点开就永远扫不到这半屏文案
             page.goto(base, wait_until="networkidle")
-            page.locator(".topbar").get_by_role("button", name="采集内容").click()
+            page.locator(".rail").get_by_role("button", name="采集内容").click()
             page.wait_for_selector("dialog[open]")
             page.wait_for_timeout(350)
             hits = scan_text(page, "采集·粘贴文本")

@@ -318,7 +318,7 @@ onBeforeUnmount(() => {
     </div>
 
     <ul v-else class="rows">
-      <li v-for="group in groups" :key="group.key" class="row">
+      <li v-for="group in groups" :key="group.key" class="row" :class="{ 'is-done': group.status === 'done' }">
         <div class="row-main">
           <Checkbox
             v-if="group.failed"
@@ -571,6 +571,19 @@ onBeforeUnmount(() => {
 @media (max-width: 899px) {
   .tasks {
     padding: var(--space-3) var(--space-3) var(--space-6);
+  }
+
+  /* 顶栏已经写着「任务中心」：手机档整条页头收掉（任务进行中每 2 秒自己轮询，
+     「刷新」只留给桌面；重新进页也会重拉）—— 第一眼直接落在任务行上。 */
+  .tasks :deep(.u-page-header) {
+    display: none;
+  }
+
+  /* 已完成的任务不用再报「3 步 / 100%」：结果只有「去看这条」与时间
+     这一行才放得下；进行中 / 失败的任务仍保留进度与可展开的步骤。 */
+  .row.is-done .steps,
+  .row.is-done .pct {
+    display: none;
   }
 
   .row {

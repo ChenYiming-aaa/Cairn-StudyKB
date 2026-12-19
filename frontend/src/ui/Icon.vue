@@ -4,6 +4,7 @@
  *
  * 几何契约：尺寸只由 --icon-* 决定，绝不在父级用 `.menu svg` 这类选择器去量。
  * 描边属性统一在 <svg> 上声明，symbol 内部不再重复，改一处全站生效。
+ * 描边宽度随显示尺寸换算（16→2.25 / 20→2.0 / 24→1.75 / 32→1.5），见 strokes。
  *
  * 可访问性：有 label 才是「有意义的图标」（role=img + aria-label）；
  * 没给 label 一律按装饰处理（aria-hidden），旁边若已有文字就不该再被读一遍。
@@ -23,6 +24,18 @@ const px = computed(() => {
   const n = Number(props.size)
   return Number.isFinite(n) ? n : 20
 })
+
+/**
+ * 光学描边（图标系统 v3）：24 画布上写的描边值按显示尺寸换算，
+ * 让 1.75 在 20px 与 24px 看起来同样粗，16px 不糊、32px 不发虚。
+ */
+const strokeWidth = computed(() => {
+  if (px.value <= 16) return 2.25
+  if (px.value <= 20) return 2.0
+  if (px.value <= 24) return 1.75
+  if (px.value <= 32) return 1.5
+  return 1.5
+})
 </script>
 
 <template>
@@ -33,7 +46,7 @@ const px = computed(() => {
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    :stroke-width="1.75"
+    :stroke-width="strokeWidth"
     stroke-linecap="round"
     stroke-linejoin="round"
     :aria-hidden="decorative ? 'true' : undefined"

@@ -805,6 +805,16 @@ onMounted(async () => {
           <p v-else-if="isExam">先选好试卷，点「按卷练」开始</p>
           <p v-else-if="poolTotal > 0">先选好材料，点「出题」新出一组，或点「做已有题」重做</p>
           <p v-else>先选好材料，点「出题」</p>
+          <!-- 手机档：「出题」按钮藏在收起的出题配置里，空态直接给一颗入口，
+               不再让人对着「点出题」找不到出题在哪 -->
+          <button
+            v-if="isMobile && !genError"
+            class="btn btn-primary state-cta"
+            type="button"
+            @click="configOpen = true"
+          >
+            <span class="btn-label">选材料出题</span>
+          </button>
         </div>
       </section>
     </div>
@@ -1275,6 +1285,12 @@ body.is-resizing .body {
 
   .state {
     padding: var(--space-6) var(--space-3);
+  }
+
+  .state-cta {
+    margin-top: var(--space-3);
+    min-height: 44px;
+    padding: 0 var(--space-5);
   }
 }
 

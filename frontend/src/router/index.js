@@ -20,7 +20,11 @@ const demoRoutes =
 // 动效组件预览页只在开发期注册（`npm run dev` 下访问 /#/motion-lab）。
 // 正式构建里 DEV 恒为 false，这条连同 MotionLab.vue 一起被摇掉 —— 预览页不该进用户的包。
 const labRoutes = import.meta.env.DEV
-  ? [{ path: '/motion-lab', name: 'motion-lab', component: () => import('../views/MotionLab.vue'), meta: { title: '动效' } }]
+  ? [
+      { path: '/motion-lab', name: 'motion-lab', component: () => import('../views/MotionLab.vue'), meta: { title: '动效' } },
+      // v7：阅读记录列表的标题展示方案对比（四种方案 × 四种标题长度），正式构建不进包
+      { path: '/list-lab', name: 'list-lab', component: () => import('../views/ListLab.vue'), meta: { title: '记录列表方案' } },
+    ]
   : []
 
 // hash 模式：M5 打包成 Electron 用 file:// 加载时不会 404（history 模式需要服务端兜底）
