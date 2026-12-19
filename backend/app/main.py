@@ -12,18 +12,20 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import force_utf8_stdio, get_settings, setup_logging
 from app.db.migrate import init_db
-from app.errors import ApiError, api_error_handler
+from app.errors import ApiError, api_error_handler, error_payload
 from app.paths import install_root, is_frozen
 from app.routers import (
-    ask, auth, env, exams, files, health, html, imports, ingest, knowledge, quiz, review,
-    search, settings, stats, tasks, workspaces,
+    account, ask, auth, env, exams, files, health, html, imports, ingest, knowledge, quiz,
+    reading, review, search, settings, stats, tasks, workspaces,
 )
 # 下载中心（M8 T8.3）：路由模块名与 services.components 撞，导入时改名
 from app.routers import components as components_api
@@ -95,10 +97,53 @@ app.add_middleware(
 )
 
 app.add_exception_handler(ApiError, api_error_handler)
+
+
+def _validation_error_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """参数校验失败也走统一形状：`{error:{code,message,detail}}`。
+
+    FastAPI 默认回 `{"detail":[...]}`，`api/client.js` 读不到 `error.code/message`，
+    用户会只看到「HTTP 422」；这里保留定位信息在 detail（排查用），message 给可读一句。
+    """
+    parts: list[str] = []
+    for err in exc.errors()[:5]:
+        loc = ".".join(str(p) for p in err.get("loc", ()) if p != "body")
+        msg = str(err.get("msg") or "invalid")
+        parts.append(f"{loc}: {msg}" if loc else msg)
+    return JSONResponse(
+        status_code=422,
+        content=error_payload(
+            "VALIDATION_ERROR", "请求参数不合法，检查后重试", "; ".join(parts)[:500]
+        ),
+    )
+
+
+def _http_error_handler(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """未匹配路由 / 方法不允许等 HTTP 层错误也统一成 error 形状。"""
+    status = exc.status_code
+    raw = exc.detail if isinstance(exc.detail, str) else ""
+    if status == 404:
+        code, message = "NOT_FOUND", "接口不存在"
+    elif status == 405:
+        code, message = "METHOD_NOT_ALLOWED", "请求方法不支持"
+    else:
+        code, message = f"HTTP_{status}", raw or "请求失败"
+    detail = "" if raw in ("", "Not Found", "Method Not Allowed", message) else raw
+    return JSONResponse(
+        status_code=status,
+        content=error_payload(code, message, detail),
+        headers=getattr(exc, "headers", None),
+    )
+
+
+app.add_exception_handler(RequestValidationError, _validation_error_handler)
+app.add_exception_handler(StarletteHTTPException, _http_error_handler)
 app.include_router(health.router)
 app.include_router(env.router)
 app.include_router(settings.router)
 app.include_router(auth.router)
+app.include_router(account.router)
+app.include_router(reading.router)
 app.include_router(ingest.router)
 app.include_router(files.router)
 app.include_router(workspaces.router)

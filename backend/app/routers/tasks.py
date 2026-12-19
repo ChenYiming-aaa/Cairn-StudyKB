@@ -10,10 +10,40 @@ from pydantic import BaseModel, Field
 from app.db.conn import get_conn
 from app.db.repo import tasks as repo
 from app.db.repo.items import loads
-from app.errors import error_payload
+from app.errors import ApiError, error_payload
 from app.services import dispatch
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
+
+TASK_STATUSES = ("queued", "running", "done", "failed")
+TASK_STATUS_GROUPS = {"active": ("queued", "running")}
+
+
+def _parse_statuses(raw: str | None) -> list[str] | None:
+    """任务中心页签筛选：`active`（进行中）或逗号分隔的多个状态。
+
+    单值写法（`status=failed`）与旧契约完全一致；`active` 是页签「进行中」的聚合别名，
+    避免前端为了一个页签发两次请求或自己把 queued/running 混进 50 条窗口外。
+    """
+    if raw is None or not raw.strip():
+        return None
+    out: list[str] = []
+    for token in raw.split(","):
+        key = token.strip().lower()
+        if not key:
+            continue
+        values = TASK_STATUS_GROUPS.get(key, (key,))
+        for value in values:
+            if value not in TASK_STATUSES:
+                raise ApiError(
+                    "TASK_BAD_STATUS",
+                    f"不支持的任务状态：{token.strip()}",
+                    detail="status 只能取 queued/running/done/failed 或 active（可逗号分隔）",
+                    status=422,
+                )
+            if value not in out:
+                out.append(value)
+    return out or None
 
 
 class BulkRetryBody(BaseModel):
@@ -30,13 +60,15 @@ def _shape(row: sqlite3.Row) -> dict:
 @router.get("")
 def list_tasks(
     limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     status: str | None = None,
 ) -> dict:
+    statuses = _parse_statuses(status)
     conn = get_conn()
     try:
-        rows = repo.list_tasks(conn, limit=limit, status=status)
+        rows = repo.list_tasks(conn, limit=limit, offset=offset, statuses=statuses)
         return {"items": [_shape(r) for r in rows],
-                "total": repo.count_tasks(conn, status=status)}
+                "total": repo.count_tasks(conn, statuses=statuses)}
     finally:
         conn.close()
 

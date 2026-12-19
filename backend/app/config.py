@@ -85,6 +85,17 @@ class Settings:
     # 只作全文零命中时的门槛：全文有命中就不再卡向量（「番茄钟」这类库内问题距离 1.169）。
     vector_min_distance: float = 1.05
 
+    # ── 账号验证码投递（2026-12-19）────────────────────────
+    # 配了 SMTP_HOST 且账号是邮箱 → 验证码发邮件；没配则走「本机递送」：
+    # 验证码写进日志并在响应里返回（仅适合单机 / 自托管试用，生产部署必须配 SMTP）。
+    # 密码只从 .env 读，不进日志 / repr（与 LLM_API_KEY 同一条红线）。
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = field(default="", repr=False)
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+
     # ── 配置来源审计（S-3）────────────────────────────────
     # `env_strict=True`（`CAIRN_ENV_STRICT=1`）：只读数据目录里的 `.env`，
     # **不回落到布局默认的那份、也不把值写进 `os.environ`**。
@@ -249,6 +260,12 @@ def load_settings(argv: list[str] | None = None) -> Settings:
         vector_enabled=_truthy(env.get("VECTOR_ENABLED", "1")),
         embed_model=pick("EMBED_MODEL", "BAAI/bge-small-zh-v1.5"),
         vector_min_distance=float(pick("VECTOR_MIN_DISTANCE", "1.05")),
+        smtp_host=pick("SMTP_HOST", "").strip(),
+        smtp_port=int(pick("SMTP_PORT", "587")),
+        smtp_user=pick("SMTP_USER", "").strip(),
+        smtp_password=env.get("SMTP_PASSWORD", ""),
+        smtp_from=pick("SMTP_FROM", "").strip(),
+        smtp_starttls=_truthy(env.get("SMTP_STARTTLS", "1")),
         env_strict=strict,
         env_legacy_keys=legacy_keys,
         env_map=env,

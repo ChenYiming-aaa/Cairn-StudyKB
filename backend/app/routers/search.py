@@ -27,6 +27,7 @@ def search(
         {
             "chunk_id": item["chunk_id"],
             "item_id": item["item_id"],
+            "position": item.get("position", 0),
             "item_title": item["item_title"],
             "snippet": item["snippet"],
             "content": item["content"],

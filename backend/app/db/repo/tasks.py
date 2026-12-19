@@ -29,25 +29,33 @@ def get_task(conn: sqlite3.Connection, task_id: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM agent_task WHERE id=?", (task_id,)).fetchone()
 
 
-def count_tasks(conn: sqlite3.Connection, *, status: str | None = None) -> int:
-    if status:
-        return conn.execute(
-            "SELECT COUNT(*) FROM agent_task WHERE status=?", (status,)
-        ).fetchone()[0]
-    return conn.execute("SELECT COUNT(*) FROM agent_task").fetchone()[0]
+def _where_statuses(statuses: list[str] | None) -> tuple[str, list]:
+    """任务中心页签筛选：空 = 不过滤；多个状态用 IN（「进行中」= queued + running）。"""
+    if not statuses:
+        return "", []
+    marks = ",".join("?" * len(statuses))
+    return f" WHERE status IN ({marks})", list(statuses)
+
+
+def count_tasks(conn: sqlite3.Connection, *, statuses: list[str] | None = None) -> int:
+    where, args = _where_statuses(statuses)
+    return conn.execute("SELECT COUNT(*) FROM agent_task" + where, args).fetchone()[0]
 
 
 def list_tasks(
-    conn: sqlite3.Connection, *, limit: int = 50, status: str | None = None
+    conn: sqlite3.Connection,
+    *,
+    limit: int = 50,
+    offset: int = 0,
+    statuses: list[str] | None = None,
 ) -> list[sqlite3.Row]:
     limit = max(1, min(int(limit), 200))
-    if status:
-        return conn.execute(
-            "SELECT * FROM agent_task WHERE status=? ORDER BY created_at DESC LIMIT ?",
-            (status, limit),
-        ).fetchall()
+    offset = max(0, int(offset))
+    where, args = _where_statuses(statuses)
     return conn.execute(
-        "SELECT * FROM agent_task ORDER BY created_at DESC LIMIT ?", (limit,)
+        "SELECT * FROM agent_task" + where
+        + " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+        [*args, limit, offset],
     ).fetchall()
 
 

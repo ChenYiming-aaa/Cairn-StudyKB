@@ -222,3 +222,45 @@ CREATE TABLE item_page (
 );
 CREATE UNIQUE INDEX idx_page_no   ON item_page(file_id, page_no);
 CREATE INDEX        idx_page_item ON item_page(item_id, page_no);
+
+-- ── v7（2026-12-19）可选账号 + 跨设备阅读记录 ──────────────
+-- 老库升级走 migrations/v7_accounts_reading.sql，两处 DDL 必须一致（数据契约 §1）。
+-- 账号只服务「阅读进度跨设备持久」；不登录时全部功能保持原样。
+CREATE TABLE app_user (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  account       TEXT NOT NULL,
+  account_norm  TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,        -- pbkdf2_sha256$iters$salt_hex$hash_hex，不存明文
+  created_at    TEXT NOT NULL,
+  last_login_at TEXT
+);
+CREATE TABLE auth_code (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_norm TEXT NOT NULL,
+  purpose      TEXT NOT NULL DEFAULT 'register',
+  code_hash    TEXT NOT NULL,         -- 加盐哈希，不存明文验证码
+  expires_at   TEXT NOT NULL,
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  consumed_at  TEXT,
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX idx_auth_code_account ON auth_code(account_norm, purpose, created_at DESC);
+CREATE TABLE user_session (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+  token_hash   TEXT NOT NULL UNIQUE,  -- 只存令牌 sha256
+  created_at   TEXT NOT NULL,
+  expires_at   TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL
+);
+CREATE INDEX idx_user_session_user ON user_session(user_id);
+CREATE TABLE reading_progress (
+  user_id    INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+  item_id    INTEGER NOT NULL REFERENCES knowledge_item(id) ON DELETE CASCADE,
+  progress   REAL NOT NULL DEFAULT 0,  -- 最远读到 0..1（合并取 max）
+  position   REAL NOT NULL DEFAULT 0,  -- 最近一次停下 0..1（取 updated_at 较新者）
+  updated_at TEXT NOT NULL,            -- UTC ISO（+00:00）
+  PRIMARY KEY (user_id, item_id)
+);
+CREATE INDEX idx_reading_progress_user_time
+  ON reading_progress(user_id, updated_at DESC, item_id DESC);

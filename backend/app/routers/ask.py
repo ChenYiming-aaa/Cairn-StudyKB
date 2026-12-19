@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from app.db.conn import get_conn
 from app.db.repo import ask_log as repo
+from app.errors import ApiError
 from app.services import retriever
 from app.services import llm_route
 from app.services.agents import asker
@@ -186,22 +187,18 @@ def history(limit: int = Query(30, ge=1, le=100),
 
 @router.get("/ask/history/{log_id}")
 def history_detail(log_id: int) -> dict:
-    from fastapi import HTTPException
-
     conn = get_conn()
     try:
         row = repo.get_log(conn, log_id)
     finally:
         conn.close()
     if row is None:
-        raise HTTPException(status_code=404, detail="问答记录不存在")
+        raise ApiError("ASK_HISTORY_NOT_FOUND", "问答记录不存在", status=404)
     return row
 
 
 @router.delete("/ask/history/{log_id}")
 def history_delete(log_id: int) -> dict:
-    from fastapi import HTTPException
-
     conn = get_conn()
     try:
         with conn:
@@ -209,5 +206,5 @@ def history_delete(log_id: int) -> dict:
     finally:
         conn.close()
     if not ok:
-        raise HTTPException(status_code=404, detail="问答记录不存在")
+        raise ApiError("ASK_HISTORY_NOT_FOUND", "问答记录不存在", status=404)
     return {"deleted": log_id}

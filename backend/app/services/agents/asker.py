@@ -33,6 +33,9 @@ def sources(items: list[dict]) -> list[dict]:
             "item_id": item["item_id"],
             "item_title": item["item_title"],
             "chunk_id": item["chunk_id"],
+            # 0 基块序号（按 source 独立计数），证据栏显示「笔记 · 第 N 段」；
+            # 精确页码仍由 `/api/knowledge/{id}/locate` 在点开原文时给出
+            "position": int(item.get("position") or 0),
             "source": item.get("source") or "raw",
             "snippet": item.get("snippet") or "",
             "content": item.get("content") or "",

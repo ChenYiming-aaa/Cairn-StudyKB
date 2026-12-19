@@ -35,7 +35,7 @@ _NOISE = re.compile(
 )
 
 _CHUNK_SQL = (
-    "SELECT c.id AS chunk_id, c.item_id, c.content, c.source, "
+    "SELECT c.id AS chunk_id, c.item_id, c.position, c.content, c.source, "
     "       k.title AS item_title "
     "FROM chunk c JOIN knowledge_item k ON k.id = c.item_id "
 )
@@ -91,8 +91,8 @@ def _fts(conn: sqlite3.Connection, expr: str, limit: int) -> list[dict]:
     if not expr:
         return []
     rows = conn.execute(
-        "SELECT c.id AS chunk_id, c.item_id, c.content, c.source, k.title AS item_title, "
-        "       bm25(chunk_fts) AS score "
+        "SELECT c.id AS chunk_id, c.item_id, c.position, c.content, c.source, "
+        "       k.title AS item_title, bm25(chunk_fts) AS score "
         "FROM chunk_fts JOIN chunk c ON c.id = chunk_fts.rowid "
         "JOIN knowledge_item k ON k.id = c.item_id "
         "WHERE chunk_fts MATCH ? ORDER BY score LIMIT ?",
@@ -307,6 +307,8 @@ def hybrid(query: str, top: int = TOP_K) -> dict:
         items.append({
             "chunk_id": chunk_id,
             "item_id": row["item_id"],
+            # 块在各自 source（raw / note）内的 0 基序号：来源卡片要显示「笔记 · 第 2 段」
+            "position": int(row["position"] or 0),
             "item_title": row["item_title"],
             "content": row["content"],
             "source": row["source"],

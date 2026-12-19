@@ -173,10 +173,15 @@ def list_items(
     page_size: int = 20,
 ) -> tuple[list[sqlite3.Row], int]:
     where, args = [], []
-    for column, value in (("source_type", source_type), ("category", category), ("status", status)):
+    for column, value in (("source_type", source_type), ("status", status)):
         if value:
             where.append(f"{column}=?")
             args.append(value)
+    if category:
+        # 分类名按展示名比对（与分类树、状态计数、批量整理同一口径）：
+        # 空分类在界面上叫「未分类」，直接 `category=?` 会永远筛不出这些内容。
+        where.append("COALESCE(NULLIF(TRIM(category),''),'未分类')=?")
+        args.append(category)
     if q:
         where.append("title LIKE ? ESCAPE '\\'")
         args.append(like_pattern(q))
@@ -247,8 +252,8 @@ def _scope_clause(
 ) -> tuple[str, list]:
     """左栏「当前筛选」→ WHERE 片段（2026-11-10：计数与批量整理共用一套口径）。
 
-    分类名按展示名比（`COALESCE(NULLIF(category,''),'未分类')`），这样和分类树里的
-    数字逐条对得上；标签仍走 json_each，非法 JSON 退化空数组。
+    分类名按展示名比（`COALESCE(NULLIF(TRIM(category),''),'未分类')`），这样和分类树里的
+    数字、以及列表筛选（同样按展示名）逐条对得上；标签仍走 json_each，非法 JSON 退化空数组。
 
     `workspace_id` 与 `list_items` 同一套哨兵：`None` = 不收窄、`"none"` = `IS NULL`
     （T9.9）。三处（状态计数 / 批量整理 / 列表）必须同口径，否则「开始整理 N 条」
@@ -257,7 +262,7 @@ def _scope_clause(
     where: list[str] = []
     args: list = []
     if category:
-        where.append("COALESCE(NULLIF(category,''),'未分类') = ?")
+        where.append("COALESCE(NULLIF(TRIM(category),''),'未分类') = ?")
         args.append(category)
     if tag:
         where.append(
@@ -294,11 +299,11 @@ def category_tree(
     但分类树仍是全库 —— 否则「在这个工作区里还有哪些分类」会被自己藏起来。
     """
     rows = conn.execute(
-        """SELECT COALESCE(NULLIF(category,''),'未分类') AS name, COUNT(*) AS cnt
+        """SELECT COALESCE(NULLIF(TRIM(category),''),'未分类') AS name, COUNT(*) AS cnt
            FROM knowledge_item GROUP BY name ORDER BY cnt DESC, name ASC"""
     ).fetchall()
     tag_rows = conn.execute(
-        """SELECT COALESCE(NULLIF(k.category,''),'未分类') AS cat, j.value AS tag, COUNT(*) AS cnt
+        """SELECT COALESCE(NULLIF(TRIM(k.category),''),'未分类') AS cat, j.value AS tag, COUNT(*) AS cnt
            FROM knowledge_item k,
                 json_each(CASE WHEN json_valid(k.tags) THEN k.tags ELSE '[]' END) j
            GROUP BY cat, tag ORDER BY cnt DESC, tag ASC"""

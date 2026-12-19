@@ -65,10 +65,16 @@ def _not_found() -> JSONResponse:
     return JSONResponse(status_code=404, content=error_payload("ITEM_NOT_FOUND", "条目不存在"))
 
 
+LIST_SUMMARY_CHARS = 60
+
+
 def _list_shape(row: sqlite3.Row) -> dict:
     item = repo.row_to_item(row)
     return {
         "id": item["id"], "title": item["title"],
+        # v0.7 列表第二行要一行摘要：详情里本来就有 summary，列表只截前 60 字带出
+        # （不改表、不加查询列；空值给空串，前端按「没有摘要」处理）
+        "summary": (item.get("summary") or "").strip()[:LIST_SUMMARY_CHARS],
         "source_type": item["source_type"], "category": item["category"],
         "tags": item["tags"], "status": item["status"],
         # T10.5：练习页要分「材料出题」与「按卷练」，列表里就得知道哪条是试卷
