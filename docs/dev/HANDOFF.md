@@ -18,16 +18,16 @@
 
 ---
 
-## 当前状态（2026-12-16 · 每次会话结束更新这一段）
+## 当前状态（2026-12-19 · 每次会话结束更新这一段）
 
 | 项 | 值 |
 |---|---|
-| 阶段 | **v0.5 外观线**：v0.5.10 已发布（批量处理、手机端底栏/横屏、设置与更新控制台外观）。旧原语 `ui/Button.vue` / `Dialog.vue` / `Tabs.vue` / `Skeleton.vue` 仍零引用、文件仍在 |
+| 阶段 | **v0.6 界面与账号线**：v0.6.0 已发布（64px 左侧导航轨、图标 v3、详情概览抽屉 / 手机贴底抽屉、复习专注舞台、手机端精简、可选账号与阅读记录跨设备）。旧原语 `ui/Button.vue` / `Dialog.vue` / `Tabs.vue` / `Skeleton.vue` 仍零引用、文件仍在 |
 | 功能基线 | M11 已完成（v0.3 三层：识别 / 试卷 / 原件呈现）。里程碑台账在 `执行计划-v0.3-M9-M11.md` §9，各里程碑细节在 `milestones/` |
-| 版本 | **0.5.10**（**五处**一致：`pyproject` / `app/version.py` / 两个 `package.json` / README 徽标；`tools/bump_version.py --check`） |
-| 发布 | 最新 Release **`v0.5.10`**（2026-12-16，`Cairn-0.5.10-setup.exe` 186,748,693 B，sha256 `23a4f52a…`，tag 指 `1fc520f`，含 from-0.5.8 / from-0.5.9 两个更新包，`/releases/latest` 指向它）。历史：v0.5.9 / v0.5.8 / v0.5.7 / v0.5.6 / v0.5.5 / v0.5.4 / v0.5.3 / v0.5.2 / v0.5.1 / v0.5.0 / v0.4.0 / v0.3.x / v0.2.x |
-| 最近验收 | 2026-12-16（v0.5.10 发版前）：eslint 干净 · build 通过（dist 无 `cairn-demo`）· `verify_m7` 99/99 · `doc_check --strict` 0 FAIL / 0 WARN · `bump_version --check` 五处 0.5.10 · CI 在 `539dd0b` / `1fc520f` 均绿 · 包内冒烟 `/api/version` = 0.5.10 / `1fc520f`，worker mjs 为 `text/javascript`，`cairn-demo` 0 处 · 两份补丁实测装完成 0.5.10 / `1fc520f` |
-| 下一件事 | 看用户对新版设置/更新界面与手机端的反馈；其它页面（错题本、任务中心、历史、练习）的批量界面已在 v0.5.10 上线 |
+| 版本 | **0.6.0**（**五处**一致：`pyproject` / `app/version.py` / 两个 `package.json` / README 徽标；`tools/bump_version.py --check`） |
+| 发布 | 最新 Release **`v0.6.0`**（2026-12-19，`Cairn-0.6.0-setup.exe` 185,684,886 B，sha256 `33e3741e…`，tag 指 `100059f`，含 from-0.5.9 / from-0.5.10 两个更新包，`/releases/latest` 指向它）。历史：v0.5.10 / v0.5.9 / v0.5.8 / v0.5.7 / v0.5.6 / v0.5.5 / v0.5.4 / v0.5.3 / v0.5.2 / v0.5.1 / v0.5.0 / v0.4.0 / v0.3.x / v0.2.x |
+| 最近验收 | 2026-12-19（v0.6.0 发版前）：eslint 干净 · build 通过（dist 无 `cairn-demo`）· `pytest -q` 58 passed · `verify_m7` 104/104 · `doc_check --strict` 0 FAIL / 0 WARN · `bump_version --check` 五处 0.6.0 · 包内冒烟 `/api/version` = 0.6.0 / `100059f`，worker mjs 为 `text/javascript`，`cairn-demo` 0 处 · 两份补丁实测装完成 0.6.0 / `100059f` |
+| 下一件事 | 看用户对新版界面、手机精简与账号阅读记录的反馈；待定项：验证码真实 SMTP 投递、账号改密 / 删记录、内容列表摘要与任务多状态筛选的界面消费 |
 | 在线演示 | <https://chenyiming-aaa.github.io/Cairn-StudyKB/> —— `VITE_DEMO=1` 静态演示，`pages.yml` 随 main 自动重建；**仓库必须 Public**（免费账号私有仓库不支持 Pages） |
 | 许可证 | MIT（`LICENSE`） |
 | 台账 | 本文件只留「当前状态 + 归档索引 + 2026-11-17 起的条目」。M4–M11 在 `archive/HANDOFF-2026-11-07至11-14.md`，M0–M3 在 `archive/HANDOFF-2026-11-05至11-07.md` |
@@ -582,3 +582,24 @@ console 无错误。真实 4.6 MB 库 VACUUM 后 4.1 MB。
 **口径**
 - Release 正文 7 条（≤13 字），顺序改→新增；「页面转场重叠淡化」不单列，留在维护者备注。
 - 接口新增 4 条批量端点（复习批量判对错、任务批量重试、学习页批量打包下载/删除），接口契约登记 77 → 81；无表结构变更、无迁移。
+
+## 2026-12-19 15:50 · v0.6.0 发版（界面重做、手机精简、账号与阅读记录）
+
+**完成**
+- 发版前把 v0.6–v0.9 改动分提交入库：`c038b80` 后端接口补齐与账号阅读记录（迁移 v7、8 端点、2 个测试文件）、`6941f80` 前端导航轨 / 阅读舞台 / 手机精简 / 账号阅读记录、`3dc5f28` 四份设计与实施底稿 + 20 张截图、`0cbe2da` 版本五处 0.6.0 与 README、`100059f` README 体积收口（tag 指向）。
+- 打包：`frontend` build（dist 无 `cairn-demo`）→ `PyInstaller`（`SOURCE_DATE_EPOCH=1797665826`，输出 `backend/build/dist`，`_build_info.COMMIT=100059f`）→ `desktop npm run dist -- --config.directories.output=release-v0.6.0`。
+- 三件产物：`Cairn-0.6.0-setup.exe` 185,684,886 B（185.7 MB，sha256 `33e3741e…`）；`from-0.5.9` 24,993,210 B（25.0 MB）；`from-0.5.10` 24,991,905 B（25.0 MB）。各带 `.sha256`（`hash *文件名\r\n` 格式）。
+- 补丁实测（`tmp/verify_patch060.py`）：0.5.10 → 6.1 s、0.5.9 → 6.9 s，1724 文件，缺 0 / 多 0 / 不同仅 `Cairn.exe`，包内 `/api/version` = 0.6.0 / `100059f`。
+- 发版前验收：lint/build、pytest 58、`verify_m7` 104/104（本轮之前实跑）、`doc_check --strict`、`bump_version --check`、包内冒烟（`/api/version`、`/`、cmap、mjs MIME `text/javascript`、css `text/css`、`cairn-demo` 0 处）。
+- tag `v0.6.0`（annotated）指 `100059f` 并已推送；GitHub Release `v0.6.0 · 界面重做，阅读能跨设备` 已 `--latest`，6 个附件齐全；底稿 `docs/dev/release-notes-v0.6.0.md` 在本提交（tag 之后）。
+
+**口径**
+- Release 正文 7 条（≤13 字），顺序 删改→新增；固定句加一行注意（跨设备验证码要配 SMTP）。
+- 接口契约 81 → 89 条（账号 / 阅读 8 个端点）；迁移 v7 只追加四张表，可装回上一版。
+- 打包时 README 体积先写约值，实测 185.7 MB 后单独提交 `100059f` 收口再打包，保证 `_build_info.COMMIT` 与 tag 一致。
+
+**遗留**
+- 账号跨设备需配 SMTP + HTTPS 反代，真实 SMTP 投递未实跑；账号改密 / 删记录 / 清进度未做。
+
+**下一会话第一件事**
+> 看用户对新版界面与账号阅读记录的反馈；若要继续，先补真实 SMTP 投递验收与手机窄屏截图。
