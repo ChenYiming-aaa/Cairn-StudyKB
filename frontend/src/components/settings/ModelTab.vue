@@ -1,8 +1,8 @@
 <script setup>
 /**
- * 设置窗口的「模型」tab（M6 T6.6）。
+ * 设置窗口的「模型」tab（M6 T6.6；v0.10 按设计稿重排为纸感卡片）。
  *
- * 结构：顶部「当前生效」摘要 → 两张 provider 卡 → 四任务矩阵。
+ * 结构：顶部「当前生效」摘要 → 模型服务卡 → 四任务矩阵。
  * 保存策略是**即时保存**（改完 300ms 防抖 PATCH），没有「保存」按钮 ——
  * 数据在 `useSettings` 里，切 tab / 关窗口前会 flush。
  */
@@ -67,7 +67,7 @@ onMounted(() => load())
     <!-- 与「当前生效」那张卡同框同排：一行一个用途（用途 / 模型 / 力度）。
          配置读完就替换掉这几行，卡片位置不动 -->
     <div v-if="loading && !settings" class="now sk-now" role="status" aria-label="正在读取配置">
-      <Skeleton variant="text" width="52px" height="10px" :index="0" />
+      <Skeleton variant="text" width="64px" height="10px" :index="0" />
       <div v-for="i in 3" :key="i" class="sk-now-row">
         <Skeleton variant="text" width="64px" height="10px" :index="i" />
         <Skeleton variant="text" width="128px" height="10px" :index="i" />
@@ -79,7 +79,9 @@ onMounted(() => load())
     <template v-else-if="settings">
       <section class="now" aria-label="当前生效的模型">
         <header class="now-head">
-          <span class="now-title">NOW <i>//</i> 当前生效</span>
+          <span class="now-title"><i class="dot" aria-hidden="true"></i>当前生效</span>
+          <span class="now-sub">按任务挑模型</span>
+          <span class="now-note">改动即时保存，下一次调用就生效</span>
         </header>
         <ul class="now-list">
           <li v-for="item in summary" :key="item.agent" class="now-item">
@@ -94,7 +96,10 @@ onMounted(() => load())
         </ul>
       </section>
 
-      <h4 class="section">PROVIDERS <i>//</i> 模型服务</h4>
+      <div class="section-row">
+        <h4 class="section-title">模型服务 <span class="section-en">PROVIDERS</span></h4>
+        <span class="section-note">Key 不回显，只显示已配置 / 未配置</span>
+      </div>
       <div class="cards">
         <ProviderForm
           v-for="(pid, index) in providerIds"
@@ -108,7 +113,10 @@ onMounted(() => load())
         />
       </div>
 
-      <h4 class="section">TASKS <i>//</i> 每类任务用哪个模型</h4>
+      <div class="section-row">
+        <h4 class="section-title">每类任务用哪个模型 <span class="section-en">TASKS</span></h4>
+        <span class="section-note">换服务商时，模型跟着换成它的默认值</span>
+      </div>
       <TaskMatrix :tasks="tasks" :providers="providers" @change="onTaskChange" />
     </template>
   </div>
@@ -118,35 +126,33 @@ onMounted(() => load())
 .tab {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
 }
 
 .state {
   margin: var(--space-6) 0;
-  color: var(--tac-text-3);
+  color: var(--c-text-3);
   font-size: var(--fs-sm);
 }
 
 .state.bad {
-  color: var(--tac-accent-ink);
+  color: var(--c-danger-ink);
 }
 
+/* ── 当前生效卡 ── */
 .now {
-  padding: 12px 14px 13px;
-  border: 1px solid var(--tac-line);
-  border-left: 2px solid var(--tac-accent);
-  border-radius: 0;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--c-primary) 10%, transparent), transparent 42%),
-    var(--tac-panel);
-  box-shadow: var(--tac-shadow-panel);
-}
-
-/* 骨架沿用「当前生效」这张卡的底色与内边距：读到的配置本来就落在这个框里 */
-.now.sk-now {
   display: flex;
   flex-direction: column;
+  gap: 4px;
+  padding: 8px 14px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-surface-1);
+}
+
+.sk-now {
   gap: var(--space-2);
+  padding: 14px;
 }
 
 .sk-now-row {
@@ -161,51 +167,66 @@ onMounted(() => load())
 
 .now-head {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  margin-bottom: 8px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .now-title {
-  font-family: var(--tac-mono);
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--tac-accent-ink);
+  line-height: 18px;
+  color: var(--c-text-1);
+  white-space: nowrap;
 }
 
-.now-title i,
-.section i {
-  font-style: normal;
-  color: var(--tac-accent-ink);
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c-success);
 }
 
-/* 一条任务一行：任务名 / 服务·模型 / 思考强度。宽屏排两列，窄窗一列。 */
+.now-sub {
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--c-text-3);
+  white-space: nowrap;
+}
+
+.now-note {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--c-text-3);
+  white-space: nowrap;
+}
+
 .now-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1px;
-  border-radius: 0;
-  overflow: hidden;
-  background: var(--tac-line);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
 }
 
 .now-item {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-2);
-  padding: 7px 10px;
-  background: var(--tac-panel-2);
+  gap: 8px;
   font-size: var(--fs-xs);
+  line-height: 18px;
+  min-width: 0;
 }
 
 .now-agent {
-  font-weight: 700;
-  color: var(--tac-text);
+  font-weight: 500;
+  color: var(--c-text-2);
 }
 
 .now-model {
@@ -216,40 +237,77 @@ onMounted(() => load())
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.now-provider {
-  color: var(--tac-text-2);
+  color: var(--c-text-1);
 }
 
 .now-sep {
-  color: var(--tac-accent);
+  color: var(--c-text-3);
 }
 
 .now-name {
-  color: var(--tac-text);
-  font-family: var(--tac-mono);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .now-eff {
-  color: var(--tac-text-3);
+  color: var(--c-text-3);
   white-space: nowrap;
+}
+
+/* ── 节标题行 ── */
+.section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: 2px;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--c-text-1);
+  white-space: nowrap;
+}
+
+.section-en {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 20px;
+  color: var(--c-text-3);
+}
+
+.section-note {
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--c-text-3);
+  text-align: right;
 }
 
 .cards {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
-.section {
-  margin: 4px 0 -4px;
-  font-family: var(--tac-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--tac-text-2);
+/* ── 手机档：单列、收起右侧说明 ── */
+@media (max-width: 899px) {
+  .now-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .now-sub,
+  .now-note,
+  .section-note {
+    display: none;
+  }
 }
 </style>

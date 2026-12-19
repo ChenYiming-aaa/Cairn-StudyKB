@@ -13,8 +13,8 @@ import './styles/ui.css'
 import './styles/app-shell-v05.css'
 // 手机档（≤899px）单独一层，必须最后引入：它要盖住上面几层的桌面排版
 import './styles/mobile.css'
-// 设置窗口与更新弹窗专用的深色绯红皮肤（作用域只有 .tac），要压过 mobile 对表单的通用规则
-import './styles/tactical.css'
+// 2026-12-19（v0.10 设置页改版）：设置窗口与更新弹窗不再挂 `.tac` 控制台皮肤，
+// 回到纸感令牌；styles/tactical.css 不再引入。
 
 async function bootstrap() {
   // 静态演示（github.io）：挂载前把网络层换成抓好的 fixture。

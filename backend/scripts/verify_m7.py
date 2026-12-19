@@ -933,7 +933,7 @@ def main() -> int:
             page.goto(base, wait_until="networkidle")
             page.get_by_role("button", name="设置").click()
             page.wait_for_selector("dialog[open]")
-            for tab in ("模型", "外观", "下载", "关于"):
+            for tab in ("模型", "外观", "组件", "关于"):
                 page.get_by_role("tab", name=re.compile(f"^{tab}")).click()
                 page.wait_for_timeout(350)
                 hits = scan_text(page, f"设置·{tab}")
@@ -944,12 +944,12 @@ def main() -> int:
             # ── 体积口径（2026-11-14）───────────────────────
             # 界面上写 262 MB，就得是 261,959,001 字节按 10⁶ 算出来。
             # 曾经下载页按 10⁶、更新页按 1024²，同一个安装包两处差 8 MB（174 vs 182）。
-            page.get_by_role("tab", name=re.compile("^下载")).click()
+            page.get_by_role("tab", name=re.compile("^组件")).click()
             page.wait_for_timeout(400)
             dialog_text = page.inner_text("dialog[open]")
             sizes = [c["size"] for c in get_json(base, "api/components").get("items", []) if c.get("size")]
             want = [f"{round(s / 1e6)} MB" for s in sizes]
-            check("下载页的体积按 10⁶ 算（与 README / Release 页同一口径）",
+            check("组件页的体积按 10⁶ 算（与 README / Release 页同一口径）",
                   bool(want) and all(w in dialog_text for w in want),
                   "期望 " + " / ".join(want) + " · 实际 " + dialog_text.replace("\n", " ")[:100])
 

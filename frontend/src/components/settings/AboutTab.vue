@@ -1,13 +1,12 @@
 <script setup>
 /**
- * 「关于与更新」tab（M6 T6.8 + T8.5 接线）。
+ * 「关于与更新」tab（M6 T6.8 + T8.5 接线；v0.10 按设计稿改成纸感卡片）。
  *
  * 版本号取 `GET /api/version`（不是前端 package.json）：关于页要回答的是
  * 「**这个二进制**是哪一版」，前端版本只说明「界面代码是哪一版」，两者打包后可能不一致。
  * 拿不到就显示 `—`，绝不写死一个数字充数。
  *
- * 2026-12-16 改版：按参考图的控制台版式拆成「身份卡 + 左列构建/配置/备份 + 右列版本状态/链接」。
- * 更新本身收进独立的 `UpdateDialog`（点「检查与更新」打开，Esc/点遮罩都能关），
+ * 更新本身收进独立的 `UpdateDialog`（点「检查更新」打开，Esc/点遮罩都能关），
  * 下载与进度仍挂在 `useUpdater` 的模块级单例上 —— 关掉弹窗、切页签、关设置都不会断。
  */
 import { computed, onMounted, ref } from 'vue'
@@ -16,6 +15,7 @@ import { api } from '../../api/client'
 import { useSettings } from '../../composables/useSettings'
 import { useUpdater } from '../../composables/useUpdater'
 import { fileSize, shortTime } from '../../utils/format'
+import Icon from '../../ui/Icon.vue'
 import UpdateDialog from './UpdateDialog.vue'
 
 const info = ref(null)
@@ -60,6 +60,15 @@ const status = computed(() => {
   return { tone: 'ok', text: '正常' }
 })
 
+/** 更新卡上那一行状态：正常时写「已是最新版本」，发现新版本直接给版本号 */
+const updateLine = computed(() => {
+  if (state.value === 'error') return { tone: 'warn', text: '上次检查失败' }
+  if (state.value === 'downloading') return { tone: 'ok', text: '正在下载更新' }
+  if (state.value === 'available' && latest.value) return { tone: 'ok', text: `发现 v${latest.value}` }
+  if (state.value === 'latest') return { tone: 'ok', text: '已是最新版本' }
+  return { tone: 'ok', text: '已是最新版本' }
+})
+
 onMounted(async () => {
   // 配置来源要能看见（S-3）：光有开关没人检查，等于没修
   loadSettings()
@@ -93,14 +102,8 @@ const backupDir = computed(() => backupInfo.value?.dir || '')
 
 /**
  * 路径按分隔符切片，渲染时每段后面跟一个 <wbr>。
- *
- * 原来靠 `word-break: break-all` 兜底，浏览器在任意字符处断行 ——
- * 390 宽下 `C:\Users\cwqjk\Desktop\…` 被切成 `Deskto` / `p\知识库…`，
- * 英文单词从中间腰斩，看着像排版坏了。给了 <wbr> 之后只在 `\` `/` 后面断，
- * 单词保持完整（单段仍超宽时由 CSS 的 overflow-wrap 兜底）。
- *
- * 整句里夹着路径的（`从 <路径> 补过值`、后端的 hint）也走这一支：
- * 切完只有路径段带断点，句子本身保持原样。
+ * 只在 `\` `/` 后面断行，英文单词保持完整（单段仍超宽时由 CSS 的 overflow-wrap 兜底）。
+ * 整句里夹着路径的（`从 <路径> 补过值`、后端的 hint）也走这一支。
  */
 function pathParts(value) {
   const s = String(value || '')
@@ -168,159 +171,135 @@ function openNotes() {
 
 <template>
   <div class="about">
-    <!-- 身份卡：参考图顶部那块「系统身份」 -->
-    <header class="id-card tac-panel">
-      <div class="id-main">
-        <span class="id-tile" aria-hidden="true">
-          <img src="/logo.svg" alt="" width="34" height="34" />
-        </span>
+    <!-- 身份卡：品牌标 + 版本 + 提交 + 四项构建事实 -->
+    <header class="id-card">
+      <div class="id-top">
+        <img class="id-logo" src="/logo.svg" alt="" width="44" height="44" />
         <div class="id-text">
-          <p class="tac-eyebrow">CAIRN <i>//</i> SYSTEM IDENTITY</p>
-          <h4 class="name">
-            Cairn
+          <div class="id-name-row">
+            <h4 class="name">Cairn</h4>
             <span class="ver">v{{ loading ? '…' : version }}</span>
-          </h4>
+          </div>
           <p class="tagline">
             把看过的网页、视频、文章收进本地知识库，让模型整理成可检索、可复习的知识资产。
           </p>
         </div>
-      </div>
-      <dl class="metrics">
-        <div class="metric">
-          <dt>当前构建</dt>
-          <dd class="mono">v{{ loading ? '…' : version }}</dd>
+        <div class="id-side">
+          <span>COMMIT {{ commit || (isDemo ? 'DEMO' : 'SOURCE') }}</span>
+          <span>{{ builtAt || (isDemo ? '在线演示 · 无构建信息' : '源码运行 · 无构建时间') }}</span>
         </div>
-        <div class="metric">
+      </div>
+
+      <div class="rule" aria-hidden="true"></div>
+
+      <dl class="facts">
+        <div class="fact">
+          <dt>服务版本</dt>
+          <dd class="mono">{{ loading ? '…' : version }}</dd>
+        </div>
+        <div class="fact">
           <dt>运行平台</dt>
           <dd>{{ platform }}</dd>
         </div>
-        <div class="metric">
+        <div class="fact">
           <dt>运行状态</dt>
-          <dd :class="status.tone">
-            <i class="dot" aria-hidden="true"></i>{{ status.text }}
+          <dd>
+            <span class="status" :class="status.tone">
+              <i class="dot" aria-hidden="true"></i>{{ status.text }}
+            </span>
           </dd>
         </div>
+        <div class="fact">
+          <dt>配置来源</dt>
+          <dd class="src" :class="cfgState.tone">{{ cfgState.text }}</dd>
+        </div>
       </dl>
+
+      <p class="cfg-file" :title="cfg?.env_file || ''">
+        配置文件：<span class="path"><template v-for="(seg, i) in pathParts(cfg?.env_file)" :key="i">{{ seg }}<wbr /></template></span>
+      </p>
+      <p v-if="cfg?.hint" class="cfg-hint">
+        <template v-for="(seg, i) in pathParts(cfg.hint)" :key="i">{{ seg }}<wbr /></template>
+      </p>
     </header>
 
-    <div class="cols">
-      <div class="col">
-        <section class="tac-panel panel">
-          <header class="panel-head">
-            <h5 class="block-title">PROJECT <i>//</i> 构建与配置</h5>
-            <span class="panel-code">NODE 01</span>
-          </header>
-          <dl class="facts">
-            <div class="fact">
-              <dt>提交</dt>
-              <dd>{{ commit || (isDemo ? '在线演示，不含构建信息' : '源码运行，没有提交号') }}</dd>
-            </div>
-            <div class="fact">
-              <dt>构建时间</dt>
-              <dd>{{ builtAt || (isDemo ? '在线演示，不含构建信息' : '源码运行，没有构建时间') }}</dd>
-            </div>
-            <div class="fact">
-              <dt>配置文件</dt>
-              <dd class="path">
-                <template v-for="(seg, i) in pathParts(cfg?.env_file)" :key="i">{{ seg }}<wbr /></template>
-              </dd>
-            </div>
-            <div class="fact">
-              <dt>有没有从老地方拿过配置</dt>
-              <dd>
-                <span class="src" :class="cfgState.tone">
-                  <template v-for="(seg, i) in pathParts(cfgState.text)" :key="i">{{ seg }}<wbr /></template>
-                </span>
-              </dd>
-            </div>
-          </dl>
-          <p v-if="cfg?.hint" class="panel-note">
-            <template v-for="(seg, i) in pathParts(cfg.hint)" :key="i">{{ seg }}<wbr /></template>
-          </p>
-        </section>
-
-        <section class="tac-panel panel">
-          <header class="panel-head">
-            <h5 class="block-title">BACKUP <i>//</i> 数据备份</h5>
-          </header>
-          <dl class="facts">
-            <div class="fact">
-              <dt>上次备份</dt>
-              <dd>{{ lastBackup }}</dd>
-            </div>
-            <div class="fact">
-              <dt>备份位置</dt>
-              <dd class="path">
-                <template v-for="(seg, i) in pathParts(backupDir)" :key="i">{{ seg }}<wbr /></template>
-              </dd>
-            </div>
-          </dl>
-          <div class="backup-row">
-            <button class="btn btn-sm" type="button" :disabled="backing" @click="runBackup">
-              {{ backing ? '正在备份…' : '立即备份' }}
-            </button>
-            <span class="note" :class="{ ok: backupTone === 'ok', warn: backupTone === 'warn' }">
-              {{ backupNote }}
-            </span>
-          </div>
-          <p class="panel-note">每天自动备一次，保留最近 7 份。备份文件用任何 SQLite 工具都能打开。</p>
-        </section>
-      </div>
-
-      <div class="col">
-        <section class="tac-panel panel release">
-          <header class="panel-head">
-            <h5 class="block-title">RELEASE <i>//</i> 版本状态</h5>
-            <span class="live"><i class="dot" aria-hidden="true"></i>本机</span>
-          </header>
-          <p class="big-ver">v{{ loading ? '…' : version }}</p>
-          <p class="rel-sub">本地知识库 · 模型与复习</p>
-
-          <div class="kv">
-            <span class="kv-k">更新来源</span>
-            <span class="kv-v kv-red">GITHUB // RELEASES</span>
-          </div>
-          <div class="kv">
-            <span class="kv-k">隐私边界</span>
-            <span class="kv-v"><i class="dot red" aria-hidden="true"></i>内容只发给你配置的模型接口</span>
-          </div>
-
-          <p v-if="state === 'available'" class="found">发现 v{{ latest }}</p>
-
-          <div class="rel-actions">
-            <button class="btn btn-primary rel-btn" type="button" @click="openNotes">
-              更新说明
-            </button>
-            <button class="btn rel-btn rel-check" type="button" @click="openUpdate">
-              检查与更新
-            </button>
-          </div>
-        </section>
-
-        <section class="tac-panel panel">
-          <header class="panel-head">
-            <h5 class="block-title">LINKS <i>//</i> 相关链接</h5>
-          </header>
-          <div class="links">
-            <a
-              v-for="link in LINKS"
-              :key="link.href"
-              class="link"
-              :href="link.href"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <span>{{ link.label }}</span>
-              <span class="arrow" aria-hidden="true">↗</span>
-            </a>
-          </div>
-        </section>
-
-        <p class="privacy">
-          数据目录 <code>%APPDATA%\Cairn</code>：卸载不会删里面的内容。
+    <!-- 版本与更新：一屏唯一的主按钮 -->
+    <section class="upd">
+      <div class="upd-main">
+        <div class="upd-title-row">
+          <h4 class="card-title">版本与更新</h4>
+          <span class="upd-state" :class="updateLine.tone">
+            <i class="dot" aria-hidden="true"></i>{{ updateLine.text }}
+          </span>
+        </div>
+        <p class="upd-desc">
+          有新版本时在这里下载完整包或增量更新包，不会动你的数据；关掉窗口下载也会继续。
         </p>
       </div>
+      <div class="upd-actions">
+        <button class="btn" type="button" @click="openNotes">更新说明</button>
+        <button class="btn btn-primary" type="button" @click="openUpdate">检查更新</button>
+      </div>
+    </section>
+
+    <div class="two-col">
+      <!-- 数据备份 -->
+      <section class="card">
+        <div class="card-head">
+          <h4 class="card-title">数据备份 <span class="card-en">BACKUP</span></h4>
+        </div>
+        <dl class="kvs">
+          <div class="kv">
+            <dt>上次备份</dt>
+            <dd>{{ lastBackup }}</dd>
+          </div>
+          <div class="kv">
+            <dt>备份位置</dt>
+            <dd class="path">
+              <template v-for="(seg, i) in pathParts(backupDir)" :key="i">{{ seg }}<wbr /></template>
+            </dd>
+          </div>
+          <div class="kv">
+            <dt>包含内容</dt>
+            <dd>数据库快照 · 不含原件</dd>
+          </div>
+        </dl>
+        <div class="bak-row">
+          <button class="btn" type="button" :disabled="backing" @click="runBackup">
+            {{ backing ? '正在备份…' : '立即备份' }}
+          </button>
+          <span class="note" :class="backupTone" role="status">{{ backupNote }}</span>
+        </div>
+        <p class="card-hint">每天自动备一次，保留最近 7 份。备份文件用任何 SQLite 工具都能打开。</p>
+      </section>
+
+      <!-- 链接 -->
+      <section class="card">
+        <div class="card-head">
+          <h4 class="card-title">关于与链接 <span class="card-en">ABOUT</span></h4>
+        </div>
+        <div class="links">
+          <a
+            v-for="link in LINKS"
+            :key="link.href"
+            class="link"
+            :href="link.href"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span>{{ link.label }}</span>
+            <Icon name="external" :size="14" />
+          </a>
+        </div>
+      </section>
     </div>
+
+    <p class="tip">
+      <i class="dot" aria-hidden="true"></i>
+      <span>
+        数据都在本机：数据库与原件都在数据目录 <code>%APPDATA%\Cairn</code>，卸载不会自动删；换电脑时复制整个数据目录即可带走。
+      </span>
+    </p>
 
     <UpdateDialog v-model:open="updateOpen" />
   </div>
@@ -330,373 +309,348 @@ function openNotes() {
 .about {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
 /* ── 身份卡 ── */
 .id-card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  padding: 8px 14px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-surface-1);
 }
 
-.id-main {
+.id-top {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 
-.id-tile {
+.id-logo {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border: 1px solid var(--tac-accent-line);
-  background: linear-gradient(180deg, var(--tac-panel-3), var(--tac-inset));
-  box-shadow:
-    inset 0 0 18px var(--tac-accent-soft-2),
-    0 0 18px var(--tac-accent-glow);
-  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
-}
-
-.id-tile img {
   display: block;
-  border-radius: 6px;
+  border-radius: 12px;
 }
 
 .id-text {
+  flex: 1;
   min-width: 0;
 }
 
-.name {
+.id-name-row {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.name {
   margin: 0;
-  font-size: 21px;
-  font-weight: 800;
-  line-height: 1.15;
+  font-family: var(--font-reading);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
   letter-spacing: 0.02em;
-  color: var(--tac-text);
-  text-shadow: 0 0 22px color-mix(in srgb, var(--c-primary) 18%, transparent);
+  color: var(--c-text-1);
 }
 
 .ver {
-  font-family: var(--tac-mono);
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--tac-accent-ink);
-  text-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--c-primary-border);
+  border-radius: 999px;
+  background: var(--c-primary-soft);
+  color: var(--c-primary-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
 }
 
 .tagline {
   margin: 2px 0 0;
-  max-width: 480px;
   font-size: var(--fs-xs);
-  color: var(--tac-text-2);
-  line-height: 1.55;
+  line-height: 18px;
+  color: var(--c-text-3);
 }
 
-.metrics {
-  display: flex;
-  margin: 0;
-}
-
-.metric {
-  padding: 0 12px;
-  border-left: 1px solid var(--tac-line);
-}
-
-.metric dt {
-  font-family: var(--tac-mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: var(--tac-text-3);
-  white-space: nowrap;
-}
-
-.metric dd {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 3px 0 0;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--tac-text);
-  white-space: nowrap;
-}
-
-.metric dd.mono {
-  font-family: var(--tac-mono);
-}
-
-.metric dd.ok {
-  color: var(--tac-green-ink);
-}
-
-.metric dd.warn {
-  color: var(--tac-warning-ink);
-}
-
-.dot {
-  display: inline-block;
+.id-side {
   flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--tac-green);
-  box-shadow: 0 0 8px var(--tac-green);
-}
-
-.dot.red {
-  background: var(--tac-accent);
-  box-shadow: 0 0 8px var(--tac-accent);
-}
-
-/* ── 双列 ── */
-.cols {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: 10px;
-  align-items: start;
-}
-
-.col {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 14px 9px;
-}
-
-.panel-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 0;
-}
-
-.block-title {
-  margin: 0;
-  font-family: var(--tac-mono);
+  align-items: flex-end;
+  gap: 2px;
+  font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--tac-text-2);
+  line-height: 16px;
+  color: var(--c-text-3);
+  text-align: right;
+  white-space: nowrap;
 }
 
-.block-title i {
-  font-style: normal;
-  color: var(--tac-accent-ink);
+.rule {
+  height: 1px;
+  background: var(--c-border);
 }
 
-.panel-code {
-  font-family: var(--tac-mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: var(--tac-text-3);
-}
-
-/* 键值行：左边标签、右边等宽值，标签列固定宽让上下对齐 */
 .facts {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
   margin: 0;
 }
 
 .fact {
-  display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 10px;
-  padding: 3px 0;
-  border-bottom: 1px dashed var(--c-border);
-}
-
-.fact:last-child {
-  border-bottom: 0;
-  padding-bottom: 2px;
+  min-width: 0;
 }
 
 .fact dt {
-  font-size: var(--fs-xs);
-  color: var(--tac-text-3);
-  line-height: 1.5;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--c-text-3);
+  white-space: nowrap;
 }
 
 .fact dd {
-  margin: 0;
-  font-family: var(--tac-mono);
+  margin: 2px 0 0;
   font-size: var(--fs-xs);
-  color: var(--tac-text);
+  line-height: 18px;
+  color: var(--c-text-1);
   overflow-wrap: anywhere;
-  word-break: normal;
-  line-height: 1.5;
 }
 
-.fact dd.path {
-  line-height: 1.45;
+.mono {
+  font-family: var(--font-mono);
 }
 
+.status,
 .src {
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  color: var(--tac-text);
-  overflow-wrap: anywhere;
-  word-break: normal;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c-success);
+}
+
+.dot.warn,
+.status.warn .dot {
+  background: var(--c-warning);
 }
 
 .src.ok {
-  color: var(--tac-green-ink);
+  color: var(--c-success-ink);
 }
 
 .src.bad {
-  color: var(--tac-warning-ink);
+  color: var(--c-warning-ink);
 }
 
-.panel-note {
+.cfg-file,
+.cfg-hint {
   margin: 0;
-  font-size: var(--fs-xs);
-  color: var(--tac-text-3);
-  line-height: 1.5;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--c-text-3);
   overflow-wrap: anywhere;
-  word-break: normal;
 }
 
-.backup-row {
+.cfg-file {
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cfg-hint {
+  color: var(--c-warning-ink);
+}
+
+/* ── 版本与更新卡 ── */
+.upd {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-surface-1);
+}
+
+.upd-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.upd-title-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 1px;
 }
 
-.note {
-  font-size: var(--fs-xs);
-  color: var(--tac-text-3);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  word-break: normal;
-}
-
-.note.ok {
-  color: var(--tac-green-ink);
-}
-
-.note.warn {
-  color: var(--tac-warning-ink);
-}
-
-/* ── 右列：版本状态 ── */
-.big-ver {
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
-  font-size: 27px;
-  font-weight: 800;
-  font-style: italic;
-  line-height: 1.1;
-  letter-spacing: 0.01em;
-  color: var(--tac-accent-ink);
-  text-shadow: 0 0 26px color-mix(in srgb, var(--c-primary) 26%, transparent);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--c-text-1);
 }
 
-.rel-sub {
-  margin: 0 0 6px;
-  font-size: var(--fs-xs);
-  color: var(--tac-text-2);
+.card-en {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 20px;
+  color: var(--c-text-3);
 }
 
-.live {
+.upd-state {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--c-success-ink);
+}
+
+.upd-state.warn {
+  color: var(--c-warning-ink);
+}
+
+.upd-state.warn .dot {
+  background: var(--c-warning);
+}
+
+.upd-desc {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--c-text-3);
+}
+
+.upd-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* ── 两列：备份 + 链接 ── */
+.two-col {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-surface-1);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kvs {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-  font-family: var(--tac-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  color: var(--tac-green-ink);
+  margin: 0;
 }
 
 .kv {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 6px 10px;
-  border: 1px solid var(--tac-line);
-  background: var(--tac-bg);
-}
-
-.kv + .kv {
-  margin-top: 5px;
-}
-
-.kv-k {
-  font-family: var(--tac-mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: var(--tac-text-3);
-}
-
-.kv-v {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  line-height: 1.5;
-  color: var(--tac-text);
-  overflow-wrap: anywhere;
-  word-break: normal;
-}
-
-.kv-v .dot {
-  margin-top: 5px;
-}
-
-.kv-red {
-  font-family: var(--tac-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: var(--tac-accent-ink);
-}
-
-.found {
-  margin: 10px 0 0;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--tac-green-ink);
-}
-
-.rel-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: baseline;
   gap: 10px;
-  margin-top: 8px;
+  min-width: 0;
 }
 
-.rel-btn {
-  width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
+.kv dt {
+  flex: none;
+  width: 64px;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--c-text-3);
 }
 
-/* ── 链接 ── */
+.kv dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--c-text-1);
+  overflow-wrap: anywhere;
+}
+
+.bak-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.note {
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--c-text-3);
+}
+
+.note.ok {
+  color: var(--c-success-ink);
+}
+
+.note.warn {
+  color: var(--c-warning-ink);
+}
+
+.card-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--c-text-3);
+}
+
 .links {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .link {
@@ -705,93 +659,116 @@ function openNotes() {
   justify-content: space-between;
   gap: 8px;
   min-height: 26px;
-  padding: 2px 8px;
-  border: 1px solid var(--tac-line);
-  background: var(--tac-inset);
-  color: var(--tac-text);
-  font-size: var(--fs-xs);
+  color: var(--c-text-2);
+  font-size: var(--fs-sm);
+  line-height: 18px;
   text-decoration: none;
-  transition:
-    border-color var(--dur-fast) var(--ease-out),
-    background var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out);
 }
 
 .link:hover {
-  border-color: var(--tac-accent-line);
-  background: var(--tac-accent-soft);
-  color: var(--tac-text);
+  color: var(--c-primary-ink);
 }
 
 .link:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--tac-accent);
+  box-shadow: var(--focus-ring);
+  border-radius: 4px;
 }
 
-.arrow {
-  color: var(--tac-accent-ink);
+.link :deep(.icon) {
+  flex: none;
+  color: var(--c-text-3);
 }
 
-.privacy {
+/* ── 底部说明条 ── */
+.tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
-  padding-top: 0;
+  padding: 9px 14px;
+  border: 1px solid var(--c-primary-border);
+  border-radius: 10px;
+  background: var(--c-primary-soft);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--c-text-2);
+}
+
+.tip .dot {
+  flex: none;
+  background: var(--c-primary);
+}
+
+.tip code {
+  font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--tac-text-3);
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-  word-break: normal;
+  color: var(--c-text-1);
 }
 
-.privacy code {
-  padding: 0 3px;
-  border-radius: 2px;
-  background: var(--tac-panel-3);
-  font-family: var(--tac-mono);
-  color: var(--tac-text-2);
-}
-
+/* ── 手机档：单列、44 热区、去掉提交信息 ── */
 @media (max-width: 899px) {
-  .id-card {
-    align-items: flex-start;
-    padding: 11px 12px;
+  .id-side {
+    display: none;
   }
 
-  .metrics {
-    width: 100%;
-    padding-top: 10px;
-    border-top: 1px solid var(--tac-line);
-  }
-
-  .metric {
-    flex: 1;
-    min-width: 0;
-    padding: 0 10px;
-  }
-
-  .metric:first-child {
-    padding-left: 0;
-    border-left: 0;
-  }
-
-  .cols {
+  .facts {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .panel {
-    padding: 10px 12px 11px;
-  }
-
-  .col {
-    gap: 10px;
+    gap: 6px;
   }
 
   .fact {
-    grid-template-columns: 104px minmax(0, 1fr);
-    gap: 8px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
   }
 
-  .big-ver {
-    font-size: 26px;
+  .fact dt {
+    flex: none;
+  }
+
+  .fact dd {
+    margin: 0;
+    text-align: right;
+  }
+
+  .upd {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .upd-actions .btn {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .two-col {
+    flex-direction: column;
+  }
+
+  .card {
+    padding: 14px;
+  }
+
+  .link {
+    min-height: 36px;
+  }
+
+  .bak-row .btn {
+    min-height: 44px;
+  }
+
+  .tip {
+    align-items: flex-start;
+    padding: 10px 12px;
+  }
+
+  .tip .dot {
+    margin-top: 6px;
   }
 }
 </style>

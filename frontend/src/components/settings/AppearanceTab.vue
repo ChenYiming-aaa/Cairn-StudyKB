@@ -1,6 +1,6 @@
 <script setup>
 /**
- * 「外观」tab（M6 T6.8）。
+ * 「外观」tab（M6 T6.8；v0.10 按设计稿改成纸感卡片）。
  *
  * 主题卡自己带 `data-theme` / `data-mode`，直接把 tokens.css 里那套变量套在卡片内部，
  * 所以预览色块**不需要在 JS 里再抄一遍十六进制** —— 抄一遍就会和 tokens.css 漂移。
@@ -15,7 +15,8 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
   <div class="appearance">
     <section class="block">
       <div class="block-head">
-        <h4 class="block-title">PALETTE <i>//</i> 配色</h4>
+        <h4 class="block-title">配色 <span class="block-en">PALETTE</span></h4>
+        <span class="block-note">6 套 · 换整套底色、主色与文字，不改版面</span>
       </div>
       <div class="theme-grid">
         <button
@@ -28,21 +29,20 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
           @click="setTheme(item.id)"
         >
           <span class="preview" :data-theme="item.id" :data-mode="resolvedMode" aria-hidden="true">
-            <span class="pv-top">
-              <span class="pv-dot" />
-              <span class="pv-dot dim" />
+            <span class="pv-side">
+              <span class="pv-bar"></span>
+              <span class="pv-bar dim"></span>
+              <span class="pv-bar dim short" />
             </span>
             <span class="pv-body">
-              <span class="pv-line" />
-              <span class="pv-line short" />
+              <span class="pv-line"></span>
+              <span class="pv-line short"></span>
               <span class="pv-btn">Aa</span>
             </span>
           </span>
           <span class="card-meta">
-            <span class="card-name">
-              {{ item.name }}
-              <span v-if="theme === item.id" class="tick">✓</span>
-            </span>
+            <span class="card-name">{{ item.name }}</span>
+            <span v-if="theme === item.id" class="tick" aria-hidden="true">✓</span>
           </span>
         </button>
       </div>
@@ -50,9 +50,9 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
 
     <section class="block">
       <div class="block-head">
-        <h4 class="block-title">MODE <i>//</i> 明暗</h4>
+        <h4 class="block-title">明暗 <span class="block-en">MODE</span></h4>
         <span class="block-note">
-          当前生效：{{ resolvedMode === 'dark' ? '深色' : '浅色' }}
+          当前生效：{{ resolvedMode === 'dark' ? '深色' : '浅色' }} · 跟随系统时按设备自动切换
         </span>
       </div>
       <div class="seg" role="radiogroup" aria-label="明暗">
@@ -73,7 +73,7 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
 
     <section class="block">
       <div class="block-head">
-        <h4 class="block-title">FONT <i>//</i> 字号</h4>
+        <h4 class="block-title">字号 <span class="block-en">FONT</span></h4>
         <span class="block-note">只放大文字，不改版面宽度</span>
       </div>
       <div class="seg" role="radiogroup" aria-label="字号">
@@ -92,6 +92,12 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
         </button>
       </div>
     </section>
+
+    <p class="tip">
+      <i class="dot" aria-hidden="true"></i>
+      <span>外观存三处：首屏防白闪读本机缓存，长期真源在服务端 settings.json，换设备登录后自动对齐。</span>
+      <b>即时生效 · 无需保存</b>
+    </p>
   </div>
 </template>
 
@@ -104,213 +110,315 @@ const { theme, mode, fontSize, resolvedMode, setTheme, setMode, setFontSize } = 
 
 .block-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: 9px;
+  margin-bottom: 8px;
 }
 
 .block-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
-  font-family: var(--tac-mono);
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--tac-text-2);
+  line-height: 20px;
+  color: var(--c-text-1);
+  white-space: nowrap;
 }
 
-.block-title i {
-  font-style: normal;
-  color: var(--tac-accent-ink);
+.block-en {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 20px;
+  color: var(--c-text-3);
 }
 
 .block-note {
   font-size: var(--fs-xs);
-  color: var(--tac-text-3);
+  line-height: 18px;
+  color: var(--c-text-3);
+  text-align: right;
 }
 
+/* ── 配色卡：3 列（手机 2 列） ── */
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .theme-card {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 9px;
-  border: 1px solid var(--tac-line);
-  border-radius: 0;
-  background: var(--tac-panel-bg);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-surface-1);
   text-align: left;
+  cursor: pointer;
   transition:
     border-color var(--dur-fast) var(--ease-out),
-    background var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .theme-card:hover {
-  border-color: var(--tac-line-2);
-  background: var(--tac-panel-2);
+  border-color: var(--c-line-strong);
 }
 
 .theme-card.on {
-  border-color: var(--tac-accent);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--c-primary) 12%, transparent), transparent 80px),
-    var(--tac-panel);
-  box-shadow:
-    0 0 0 1px var(--tac-accent-line),
-    0 0 20px color-mix(in srgb, var(--c-primary) 16%, transparent);
+  border-color: var(--c-primary);
+  box-shadow: inset 0 0 0 1px var(--c-primary);
 }
 
 .theme-card:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--tac-accent);
+  box-shadow: var(--focus-ring);
 }
 
 /* 预览块用的是被点主题自己的变量 —— 它内部的 --c-* 与全局无关 */
 .preview {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  height: 58px;
-  padding: 6px;
-  border: 1px solid var(--c-border);
-  border-radius: 2px;
+  gap: 8px;
+  height: 80px;
+  padding: 10px 12px;
   background: var(--c-bg-0);
 }
 
-.pv-top {
+.pv-side {
+  flex: none;
+  width: 64px;
   display: flex;
+  flex-direction: column;
   gap: 4px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--c-surface-1);
+  border: 1px solid var(--c-border);
 }
 
-.pv-dot {
+.pv-bar {
+  display: block;
+  height: 4px;
+  width: 70%;
+  border-radius: 2px;
+  background: var(--c-primary);
+}
+
+.pv-bar.dim {
+  width: 55%;
+  background: var(--c-bg-2);
+}
+
+.pv-bar.short {
+  width: 42%;
+}
+
+.pv-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+
+.pv-line {
+  display: block;
+  height: 6px;
+  width: 86%;
+  border-radius: 3px;
+  background: var(--c-text-1);
+  opacity: 0.82;
+}
+
+.pv-line.short {
+  height: 4px;
+  width: 58%;
+  background: var(--c-text-3);
+  opacity: 0.55;
+}
+
+.pv-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 34px;
+  padding: 0 12px;
+}
+
+.card-name {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--c-text-2);
+}
+
+.theme-card.on .card-name {
+  color: var(--c-text-1);
+}
+
+.tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ── 分段控件：轨道 bg-2 + 选中白底 + 主色描边 ── */
+.seg {
+  display: inline-flex;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--c-bg-2);
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--c-text-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.seg-btn:hover {
+  color: var(--c-text-1);
+}
+
+.seg-btn.on {
+  border-color: var(--c-primary-border);
+  background: var(--c-surface-1);
+  color: var(--c-primary-ink);
+  font-weight: 600;
+}
+
+.seg-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.seg-hint {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--c-text-3);
+}
+
+/* ── 底部说明条 ── */
+.tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 14px;
+  border: 1px solid var(--c-primary-border);
+  border-radius: 10px;
+  background: var(--c-primary-soft);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--c-text-2);
+}
+
+.tip .dot {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--c-primary);
 }
 
-.pv-dot.dim {
-  background: var(--c-bg-2);
+.tip b {
+  margin-left: auto;
+  flex: none;
+  font-weight: 600;
+  color: var(--c-primary-ink);
+  white-space: nowrap;
 }
 
-.pv-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-  justify-content: center;
-  padding: 2px 6px;
-  border-radius: 2px;
-  background: var(--c-bg-1);
-}
-
-.pv-line {
-  height: 3px;
-  border-radius: 1px;
-  background: var(--c-text-2);
-  opacity: 0.55;
-}
-
-.pv-line.short {
-  width: 60%;
-  background: var(--c-text-3);
-}
-
-.pv-btn {
-  align-self: flex-start;
-  margin-top: 1px;
-  padding: 0 5px;
-  border-radius: 2px;
-  background: var(--c-primary);
-  color: var(--c-on-primary);
-  font-size: 10px;
-  line-height: 1.4;
-}
-
-.card-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.card-name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--fs-sm);
-  color: var(--tac-text-2);
-}
-
-.theme-card.on .card-name {
-  font-weight: 700;
-  color: var(--tac-text);
-}
-
-.tick {
-  color: var(--tac-accent-ink);
-}
-
-.seg {
-  display: inline-flex;
-  flex-wrap: wrap;
-  max-width: 100%;
-  padding: 2px;
-  border: 1px solid var(--tac-line);
-  border-radius: 0;
-  background: var(--tac-inset);
-}
-
-.seg-btn {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  padding: 5px 12px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--tac-text-2);
-  font-size: var(--fs-sm);
-  transition:
-    background var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-
-.seg-btn:hover {
-  color: var(--tac-text);
-}
-
-.seg-btn.on {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--c-primary) 22%, transparent),
-    color-mix(in srgb, var(--c-primary) 9%, transparent)
-  );
-  color: var(--tac-text);
-  box-shadow: inset 0 0 0 1px var(--tac-accent-line);
-  font-weight: 700;
-}
-
-.seg-btn:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--tac-accent);
-}
-
-.seg-hint {
-  font-size: var(--fs-xs);
-  color: var(--tac-text-3);
-  font-weight: 400;
-}
-
-/* 手机档：三列在 390 宽下每张卡只剩 114px，预览里那几根色条和 Aa 徽标挤成一团。
-   换两列后每张 177px，预览的层次（底色/条/徽标）才看得出来。 */
+/* ── 手机档：配色两列、分段占满、提示条换行 ── */
 @media (max-width: 899px) {
+  .block-note {
+    display: none;
+  }
+
   .theme-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .preview {
+    height: 64px;
+    padding: 8px;
+  }
+
+  .pv-side {
+    width: 44px;
+    padding: 5px;
+  }
+
+  .seg {
+    display: flex;
+    width: 100%;
+  }
+
+  .seg-btn {
+    flex: 1;
+    height: 36px;
+    padding: 0 8px;
+  }
+
+  .tip {
+    align-items: flex-start;
+    padding: 10px 12px;
+  }
+
+  .tip .dot {
+    margin-top: 6px;
+  }
+
+  .tip b {
+    display: none;
   }
 }
 </style>

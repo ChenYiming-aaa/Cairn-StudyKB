@@ -1,6 +1,6 @@
 <script setup>
 /**
- * 四类任务的模型矩阵（M6 T6.6）。
+ * 四类任务的模型矩阵（M6 T6.6；v0.10 按设计稿改成纸感表卡）。
  *
  * 一行一个任务：整理 / 问答 / 出题 / 批改。改完即时保存（父组件做 300ms 防抖），
  * **下一次调用就生效**，不需要重启 —— 这里不做「应用」按钮，因为用户不会记得点。
@@ -77,8 +77,9 @@ function changeProvider(agent, pid) {
       </div>
 
       <select
-        class="input"
+        class="input c-prov"
         :value="task(agent.id).provider"
+        :aria-label="`${agent.name}用的服务`"
         @change="changeProvider(agent.id, $event.target.value)"
       >
         <option v-for="pid in providerIds" :key="pid" :value="pid">
@@ -88,8 +89,9 @@ function changeProvider(agent, pid) {
 
       <select
         v-if="modelsOf(agent.id).length"
-        class="input"
+        class="input c-model"
         :value="task(agent.id).model"
+        :aria-label="`${agent.name}用的模型`"
         @change="emitChange(agent.id, 'model', $event.target.value)"
       >
         <option value="">默认（{{ modelsOf(agent.id)[0] }}）</option>
@@ -97,14 +99,15 @@ function changeProvider(agent, pid) {
       </select>
       <input
         v-else
-        class="input mono"
+        class="input mono c-model"
         :value="task(agent.id).model"
         placeholder="手动填模型名"
         spellcheck="false"
+        :aria-label="`${agent.name}用的模型`"
         @change="emitChange(agent.id, 'model', $event.target.value.trim())"
       />
 
-      <div class="seg" :class="{ off: !supportsEffort(agent.id) }">
+      <div class="seg c-eff" :class="{ off: !supportsEffort(agent.id) }">
         <button
           v-for="e in EFFORTS"
           :key="e.id"
@@ -124,84 +127,88 @@ function changeProvider(agent, pid) {
 
 <style scoped>
 .matrix {
-  position: relative;
-  border: 1px solid var(--tac-line);
-  border-radius: 0;
-  background: var(--tac-panel);
-  padding: 4px 12px 10px;
-  box-shadow: var(--tac-shadow-panel);
-}
-
-.matrix::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 38px;
-  height: 2px;
-  background: linear-gradient(90deg, var(--tac-accent), transparent);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-surface-1);
+  overflow: hidden;
 }
 
 .mhead,
 .mrow {
   display: grid;
-  grid-template-columns: 132px 150px minmax(0, 1fr) 150px;
-  gap: var(--space-2);
+  grid-template-columns: 190px 130px minmax(0, 1fr) 136px;
+  gap: 12px;
   align-items: center;
+  padding: 0 14px;
 }
 
 .mhead {
-  padding: 8px 4px 6px;
-  font-family: var(--tac-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  color: var(--tac-text-3);
-  border-bottom: 1px solid var(--tac-line);
+  height: 26px;
+  background: var(--c-bg-0);
+  border-bottom: 1px solid var(--c-border);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--c-text-3);
 }
 
 .mrow {
-  padding: 9px 4px;
-  border-bottom: 1px dashed var(--c-border);
+  min-height: 34px;
+  padding-top: 3px;
+  padding-bottom: 3px;
 }
 
-.mrow:last-of-type {
-  border-bottom: none;
+.mrow + .mrow {
+  border-top: 1px solid var(--c-border);
 }
 
 .c-task {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: var(--fs-sm);
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
   min-width: 0;
+  font-size: var(--fs-sm);
+  line-height: 18px;
 }
 
 .c-task b {
-  font-weight: 700;
-  color: var(--tac-text);
+  font-weight: 600;
+  color: var(--c-text-1);
+  white-space: nowrap;
 }
 
 .c-task small {
-  color: var(--tac-text-3);
+  color: var(--c-text-3);
   font-size: var(--fs-xs);
-  line-height: 1.4;
+  line-height: 18px;
 }
 
 .mrow .input {
   min-width: 0;
   width: 100%;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  line-height: 18px;
 }
 
 .mono {
-  font-family: var(--tac-mono);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
 }
 
+/* ── 思考强度：轨道 bg-2 + 选中白底 + 主色边 ── */
 .seg {
   display: inline-flex;
-  border: 1px solid var(--tac-line);
-  border-radius: 0;
-  background: var(--tac-inset);
-  overflow: hidden;
+  align-items: center;
+  width: 100%;
+  padding: 2px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-bg-2);
 }
 
 .seg.off {
@@ -210,11 +217,16 @@ function changeProvider(agent, pid) {
 
 .seg-btn {
   flex: 1;
-  padding: 5px 0;
-  border: none;
+  min-width: 0;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
-  color: var(--tac-text-2);
+  color: var(--c-text-2);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
+  line-height: 24px;
   cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease-out),
@@ -222,55 +234,75 @@ function changeProvider(agent, pid) {
 }
 
 .seg-btn:hover:not(:disabled) {
-  color: var(--tac-text);
-}
-
-.seg-btn + .seg-btn {
-  border-left: 1px solid var(--tac-line);
+  color: var(--c-text-1);
 }
 
 .seg-btn.on {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--c-primary) 28%, transparent),
-    color-mix(in srgb, var(--c-primary) 12%, transparent)
-  );
-  color: var(--tac-text);
-  font-weight: 700;
-  box-shadow: inset 0 0 0 1px var(--tac-accent-line);
+  background: var(--c-surface-1);
+  color: var(--c-primary-ink);
+  font-weight: 600;
+  box-shadow:
+    0 0 0 1px var(--c-primary-border),
+    var(--shadow-sm);
 }
 
 .seg-btn:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--tac-accent);
+  box-shadow: var(--focus-ring);
 }
 
 .seg-btn:disabled {
   cursor: not-allowed;
 }
 
-/* 手机档：四列表格在 390 宽下放不下，改成「任务占一行、两个下拉并排、强度占一行」 */
-@media (max-width: 699px) {
+/* ── 手机档（≤899）：表格改成一组任务卡：名字占一行，三个控件并排 ── */
+@media (max-width: 899px) {
+  .matrix {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
   .mhead {
     display: none;
   }
 
   .mrow {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 108px minmax(0, 1fr) 92px;
     gap: 8px;
-    padding: 10px 2px;
+    padding: 10px 12px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-md);
+    background: var(--c-surface-1);
+  }
+
+  .mrow + .mrow {
+    border-top: 1px solid var(--c-border);
   }
 
   .mrow .c-task {
     grid-column: 1 / -1;
-    flex-direction: row;
-    align-items: baseline;
     flex-wrap: wrap;
-    gap: 8px;
   }
 
-  .mrow .seg {
-    grid-column: 1 / -1;
+  .mrow .input {
+    height: 34px;
+    min-height: 34px;
+    font-size: var(--fs-xs);
+  }
+
+  .seg {
+    height: 34px;
+  }
+
+  .seg-btn {
+    height: 28px;
+    line-height: 28px;
+    font-size: 11px;
   }
 }
 </style>
