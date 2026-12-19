@@ -22,12 +22,12 @@
 
 | 项 | 值 |
 |---|---|
-| 阶段 | **v0.6 界面与账号线**：v0.6.0 已发布（64px 左侧导航轨、图标 v3、详情概览抽屉 / 手机贴底抽屉、复习专注舞台、手机端精简、可选账号与阅读记录跨设备）。旧原语 `ui/Button.vue` / `Dialog.vue` / `Tabs.vue` / `Skeleton.vue` 仍零引用、文件仍在 |
+| 阶段 | **v0.6 界面与账号线**：v0.6.1 已发布（设置窗口改版：左栏 224 分组导航 + 四页签纸感卡片；「下载」更名「组件」；更新弹窗 460 宽单列 + 检查中 / 发现新版本 / 下载中 / 就绪 / 失败全态实拍；`Ctrl+,` 开设置；手机整屏 + 胶囊页签）。v0.6.0 已发布（64px 左侧导航轨、图标 v3、详情概览抽屉 / 手机贴底抽屉、复习专注舞台、手机端精简、可选账号与阅读记录跨设备）。旧原语 `ui/Button.vue` / `Dialog.vue` / `Tabs.vue` / `Skeleton.vue` 仍零引用、文件仍在 |
 | 功能基线 | M11 已完成（v0.3 三层：识别 / 试卷 / 原件呈现）。里程碑台账在 `执行计划-v0.3-M9-M11.md` §9，各里程碑细节在 `milestones/` |
-| 版本 | **0.6.0**（**五处**一致：`pyproject` / `app/version.py` / 两个 `package.json` / README 徽标；`tools/bump_version.py --check`） |
-| 发布 | 最新 Release **`v0.6.0`**（2026-12-19，`Cairn-0.6.0-setup.exe` 185,684,886 B，sha256 `33e3741e…`，tag 指 `100059f`，含 from-0.5.9 / from-0.5.10 两个更新包，`/releases/latest` 指向它）。历史：v0.5.10 / v0.5.9 / v0.5.8 / v0.5.7 / v0.5.6 / v0.5.5 / v0.5.4 / v0.5.3 / v0.5.2 / v0.5.1 / v0.5.0 / v0.4.0 / v0.3.x / v0.2.x |
-| 最近验收 | 2026-12-19（v0.6.0 发版前）：eslint 干净 · build 通过（dist 无 `cairn-demo`）· `pytest -q` 58 passed · `verify_m7` 104/104 · `doc_check --strict` 0 FAIL / 0 WARN · `bump_version --check` 五处 0.6.0 · 包内冒烟 `/api/version` = 0.6.0 / `100059f`，worker mjs 为 `text/javascript`，`cairn-demo` 0 处 · 两份补丁实测装完成 0.6.0 / `100059f` |
-| 下一件事 | 看用户对新版界面、手机精简与账号阅读记录的反馈；待定项：验证码真实 SMTP 投递、账号改密 / 删记录、内容列表摘要与任务多状态筛选的界面消费 |
+| 版本 | **0.6.1**（**五处**一致：`pyproject` / `app/version.py` / 两个 `package.json` / README 徽标；`tools/bump_version.py --check`） |
+| 发布 | 最新 Release **`v0.6.1`**（2026-12-19，`Cairn-0.6.1-setup.exe` 186,792,036 B，sha256 `8ceee92b…`，tag 指 `62e0b6d`，含 from-0.6.0 / from-0.5.10 两个更新包 24,988,929 / 24,992,371 B，`/releases/latest` 指向它）。历史：v0.6.0 / v0.5.10 / v0.5.9 / v0.5.8 / v0.5.7 / v0.5.6 / v0.5.5 / v0.5.4 / v0.5.3 / v0.5.2 / v0.5.1 / v0.5.0 / v0.4.0 / v0.3.x / v0.2.x |
+| 最近验收 | 2026-12-19（v0.6.1 发版前）：eslint 干净 · build 通过（dist 无 `cairn-demo`）· `pytest -q` 58 passed · `verify_m7` 104/104 · `doc_check --strict` 0 FAIL / 0 WARN（6 项）· `check_motion_tokens` 全过 · `bump_version --check` 五处 0.6.1 · 包内冒烟 `/api/version` = 0.6.1 / `62e0b6d`（js `application/javascript`、css `text/css`、mjs `text/javascript`、`cairn-demo` 0 处）· 两份补丁实测装完成 0.6.1 / `62e0b6d`（1724 文件，缺 0 / 多 0 / 仅 `Cairn.exe` 不同）· 更新弹窗 `checking/available/downloading/ready/error-check/error-download` 实拍无溢出无 pageerror |
+| 下一件事 | 看用户对设置页改版与更新弹窗的反馈；待定项：更新弹窗手机档与深色逐张截图、再次打开设置是否保留上次页签、验证码真实 SMTP 投递、账号改密 / 删记录 / 清进度 |
 | 在线演示 | <https://chenyiming-aaa.github.io/Cairn-StudyKB/> —— `VITE_DEMO=1` 静态演示，`pages.yml` 随 main 自动重建；**仓库必须 Public**（免费账号私有仓库不支持 Pages） |
 | 许可证 | MIT（`LICENSE`） |
 | 台账 | 本文件只留「当前状态 + 归档索引 + 2026-11-17 起的条目」。M4–M11 在 `archive/HANDOFF-2026-11-07至11-14.md`，M0–M3 在 `archive/HANDOFF-2026-11-05至11-07.md` |
@@ -603,3 +603,26 @@ console 无错误。真实 4.6 MB 库 VACUUM 后 4.1 MB。
 
 **下一会话第一件事**
 > 看用户对新版界面与账号阅读记录的反馈；若要继续，先补真实 SMTP 投递验收与手机窄屏截图。
+
+## 2026-12-19 21:35 · v0.6.1 发版（设置窗口改版与更新弹窗四态）
+
+**完成**
+- 设置页改版按 Ardot 设计稿落地并提交：`3385876`（前端组件 / 4 个新图标 / verify_m7 页签改名 / README 入口文案 / `设置页改版方案-v0.10.md` §8 / 12 张设计稿 + 16 张实现截图）。桌面 1060×720 纸感（左栏 224 分组导航），手机整屏 + 胶囊页签；「下载」页签改名「组件」；`Ctrl+,` 开设置；`main.js` 不再引入 `tactical.css`。
+- 更新弹窗四态补齐（`tmp/shot-update-states.py`，浏览器注入假 `window.cairn.update` 走真组件）：`checking / available / downloading 42% / ready / error-check / error-download`，460 宽、宽高 scroll=client、无 pageerror；截图归档 `docs/dev/images/settings-v10-update-*.png`。顺手修本稿三处回归：步骤当前步类名 `.run`→`.now`、就绪句 `readyLine` 去标点后空格、底注改「内容、设置和复习记录都会保留。」（原 18 字孤一个「留。」）。
+- 版本：`3151a80` 五处 0.6.1 + README 变更记录；预打包测体积 186.8 MB → `62e0b6d` README 体积收口（tag 指向）。
+- 打包：`frontend` build（dist 无 `cairn-demo`）→ PyInstaller（`SOURCE_DATE_EPOCH=1797686896`，输出 `backend/build/dist`，`_build_info.COMMIT=62e0b6d`）→ `desktop npm run dist -- --config.directories.output=release-v0.6.1`；`tools/make_patch.py` 出 from-0.6.0 / from-0.5.10 两个补丁。
+- 三件产物：`Cairn-0.6.1-setup.exe` 186,792,036 B（186.8 MB，sha256 `8ceee92b…`）；`from-0.6.0` 24,988,929 B（25.0 MB，sha256 `3b590609…`）；`from-0.5.10` 24,992,371 B（25.0 MB，sha256 `50c62c2a…`）；`.sha256` 为 `hash *文件名
+` 格式。
+- 包内冒烟（`tmp/smoke061.py`）：`/api/version` = 0.6.1 / `62e0b6d`，`/` 200、js `application/javascript`、css `text/css`、mjs `text/javascript`、cmap 200、`cairn-demo` 0 处。
+- 补丁实测（`tmp/verify_patch061.py`）：from 0.6.0 3.0 s、from 0.5.10 2.9 s，1724 文件，缺 0 / 多 0 / 仅 `Cairn.exe` 不同，装完 `/api/version` = 0.6.1 / `62e0b6d`。
+- tag `v0.6.1`（annotated）指 `62e0b6d` 并已推送；GitHub Release `v0.6.1 · 设置窗口重做，左栏分组` 已 `--latest`，6 个附件齐全；底稿 `docs/dev/release-notes-v0.6.1.md` 在本提交（tag 之后）。
+
+**口径**
+- Release 正文 6 条（≤12 字，改→新增）：左栏分组 / 组件页签改名 / 组件卡两列 / 更新弹窗 460 / 手机胶囊页签 / Ctrl+,；固定句升级、数据、安装包（更新包 25.0 MB ×2 + 完整包 186.8 MB）。
+- 未改后端、接口契约（89 条）与数据模型（SCHEMA_VERSION 7）；只前端样式 / 组件 + `verify_m7.py` + 文档。
+
+**遗留**
+- 更新弹窗手机档与深色未逐张截图；再次打开设置是否保留上次页签仍待确认；账号真实 SMTP 投递与改密 / 删记录未做。
+
+**下一会话第一件事**
+> 看用户对设置页改版与更新弹窗的反馈；要补的话先拍更新弹窗 390 宽与深色两态。
