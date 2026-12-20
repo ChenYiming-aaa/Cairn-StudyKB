@@ -89,7 +89,7 @@ Cairn 把「收藏 → 整理 → 回顾」连成一条线：**把链接、文�
 
 **系统要求**：Windows 10 / 11，x64。不用另外安装任何东西，安装包已经带好了运行所需的环境。
 
-1. 到 [Releases](https://github.com/ChenYiming-aaa/Cairn-StudyKB/releases) 下载 `Cairn-0.6.2-setup.exe`（约 187 MB）
+1. 到 [Releases](https://github.com/ChenYiming-aaa/Cairn-StudyKB/releases) 下载 `Cairn-0.6.2-setup.exe`（186.8 MB）
 2. 双击安装。如果出现「Windows 已保护你的电脑」，点 **更多信息 → 仍要运行**（安装包没有购买代码签名证书，这不是病毒提示）
 3. 安装位置可以改，不需要管理员权限
 4. 第一次打开会进入引导页，按提示填一个模型 Key 就能开始。默认用 DeepSeek；任何兼容 OpenAI 接口的服务（硅基流动、阿里百炼、本机的 Ollama 等）也可以，换服务时留意接口地址要不要带 `/v1`——DeepSeek 不带，多数服务带
@@ -166,7 +166,7 @@ PDF 和图片要先在「设置 → 组件」装上「本地识别」才能读�
 </details>
 
 <details>
-<summary><b>安装包为什么有约 187 MB？为什么组件还要单独下？</b></summary>
+<summary><b>安装包为什么有 186.8 MB？为什么组件还要单独下？</b></summary>
 
 安装包自带运行界面和本地处理所需的全部环境，所以下完双击就能用，不用自己配任何东西。占空间最大的几项能力（文字识别、视频转录、向量检索、网页渲染）做成了可选组件，用到哪个装哪个，大多数人只需要其中一两项。
 </details>
