@@ -21,7 +21,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey.svg" alt="Platform">
-  <img src="https://img.shields.io/badge/version-0.6.1-green.svg" alt="Version">
+  <img src="https://img.shields.io/badge/version-0.6.2-green.svg" alt="Version">
   <img src="https://img.shields.io/badge/data-100%25%20local-success.svg" alt="Local first">
 </p>
 
@@ -89,7 +89,7 @@ Cairn 把「收藏 → 整理 → 回顾」连成一条线：**把链接、文�
 
 **系统要求**：Windows 10 / 11，x64。不用另外安装任何东西，安装包已经带好了运行所需的环境。
 
-1. 到 [Releases](https://github.com/ChenYiming-aaa/Cairn-StudyKB/releases) 下载 `Cairn-0.6.1-setup.exe`（186.8 MB）
+1. 到 [Releases](https://github.com/ChenYiming-aaa/Cairn-StudyKB/releases) 下载 `Cairn-0.6.2-setup.exe`（约 187 MB）
 2. 双击安装。如果出现「Windows 已保护你的电脑」，点 **更多信息 → 仍要运行**（安装包没有购买代码签名证书，这不是病毒提示）
 3. 安装位置可以改，不需要管理员权限
 4. 第一次打开会进入引导页，按提示填一个模型 Key 就能开始。默认用 DeepSeek；任何兼容 OpenAI 接口的服务（硅基流动、阿里百炼、本机的 Ollama 等）也可以，换服务时留意接口地址要不要带 `/v1`——DeepSeek 不带，多数服务带
@@ -166,7 +166,7 @@ PDF 和图片要先在「设置 → 组件」装上「本地识别」才能读�
 </details>
 
 <details>
-<summary><b>安装包为什么有 186.8 MB？为什么组件还要单独下？</b></summary>
+<summary><b>安装包为什么有约 187 MB？为什么组件还要单独下？</b></summary>
 
 安装包自带运行界面和本地处理所需的全部环境，所以下完双击就能用，不用自己配任何东西。占空间最大的几项能力（文字识别、视频转录、向量检索、网页渲染）做成了可选组件，用到哪个装哪个，大多数人只需要其中一两项。
 </details>
@@ -188,6 +188,7 @@ PDF 和图片要先在「设置 → 组件」装上「本地识别」才能读�
 
 ## 更新说明
 
+> **v0.6.2（2026-12-20）· 引用定位，返回不丢回答**：从问答点引用（包括笔记片段）会滚到那一句并高亮，回到问答页后回答与来源仍在；搜索显示等待状态，筛选抽屉可一键查看结果，批量整理前先确认条数；「导出」统一叫「学习页」，无标题粘贴只取前 16 字当临时标题；复习结算页不再显示剩余题数，验证码太频繁会倒计时；手机端改标题按钮和详情页签更好点；组件卡去掉重复体积，关于页把诊断信息折叠起来。
 > **v0.6.1（2026-12-19）· 设置窗口重做，左栏分组**：设置改成 1060×720 的弹窗，左侧分组导航（模型 / 外观 / 组件 / 关于与更新），右侧单列卡片，改完即存；Ctrl+, 打开设置；「下载」页签改名「组件」；更新弹窗重新排版。
 > **v0.6.0（2026-12-19）· 界面重做，阅读能跨设备**：桌面改成 64px 左侧导航轨，列表与正文两栏，筛选收进抽屉，详情概览改成抽屉（手机贴底），复习改成整屏一题；手机端只留每屏主角；新增可选账号与阅读进度同步。
 > **v0.5.10（2026-12-16）· 批量处理，手机端成形**：错题本、任务中心、学习页历史等支持勾选后批量处理；手机端补上底部导航与横屏双栏。
