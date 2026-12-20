@@ -94,6 +94,15 @@ function saveState() {
       hits: hits.value,
       hitsQuery: hitsQuery.value,
       hitsFallback: hitsFallback.value,
+      // 回答与来源也要存：点引用去原文再回来，不能只剩问题文本与空态
+      askedQuestion: askedQuestion.value,
+      answer: answer.value,
+      sources: sources.value,
+      noResult: noResult.value,
+      askError: askError.value,
+      askFallback: askFallback.value,
+      currentLogId: currentLogId.value,
+      currentRecord: currentRecord.value,
     }))
   } catch {
     // 存储被禁只影响「回来还能不能接着看」，不该让检索报错
@@ -111,6 +120,18 @@ function restoreState() {
     if (typeof data.hitsQuery === 'string') hitsQuery.value = data.hitsQuery
     if (Array.isArray(data.hits)) hits.value = data.hits
     if (typeof data.hitsFallback === 'string') hitsFallback.value = data.hitsFallback
+    if (typeof data.askedQuestion === 'string') askedQuestion.value = data.askedQuestion
+    if (typeof data.answer === 'string') answer.value = data.answer
+    if (Array.isArray(data.sources)) sources.value = data.sources
+    if (typeof data.noResult === 'boolean') noResult.value = data.noResult
+    if (typeof data.askError === 'string') askError.value = data.askError
+    if (typeof data.askFallback === 'string') askFallback.value = data.askFallback
+    if (data.currentLogId === null || typeof data.currentLogId === 'number') {
+      currentLogId.value = data.currentLogId
+    }
+    if (data.currentRecord && typeof data.currentRecord === 'object') {
+      currentRecord.value = data.currentRecord
+    }
   } catch {
     // 坏掉的草稿当没有：宁可回到初始态，也不要半截结果
   }
@@ -130,7 +151,7 @@ const itemCount = computed(() => new Set(sources.value.map((s) => s.item_id)).si
 const needEmbed = computed(() => {
   const value = tab.value === 'ask' ? askFallback.value : hitsFallback.value
   if (value === 'vector_component_missing') return true
-  return value === 'none' && !embedReady.value
+  return !embedReady.value && (value === 'none' || value === 'like_short_query')
 })
 
 const fallbackHint = computed(() => {
@@ -141,7 +162,7 @@ const fallbackHint = computed(() => {
   if (value === 'vector_disabled') return '语义检索不可用，已按关键词搜'
   // 文案不再自带"去设置里装"：那一句改成一个按钮（同一行里更明显，也不用记路径）
   if (value === 'vector_component_missing') return '只能按关键词搜'
-  if (value === 'like_short_query') return '少于 3 字，已模糊匹配'
+  if (value === 'like_short_query') return '少于 3 字，已按关键词模糊匹配'
   return ''
 })
 
@@ -178,6 +199,31 @@ const followUps = computed(() => {
 function askFollowUp(text) {
   question.value = text
   submit()
+}
+
+/** 命中方式只给用户看得懂的名字，不把 fts / like 这类内部值露到界面上 */
+const MATCH_LABELS = { fts: '关键词', like: '模糊匹配', vector: '语义' }
+
+function matchLabel(type) {
+  return MATCH_LABELS[type] || ''
+}
+
+/**
+ * 笔记片段带 Markdown 记号（# 标题、** 加粗、- 列表）：摘要里先剥掉，只留可读文字。
+ * 后端的 snippet 会把空行折叠、标题粘在上一句后面（「方式## 核心观点」），
+ * 所以标题记号不能只按行首剥，要在任意非字母数字边界都处理；「C#」这类正文不动。
+ */
+function cleanSnippet(text) {
+  return String(text || '')
+    .replace(/(^|[^A-Za-z0-9_])#{1,6}\s*/g, '$1 ')
+    .replace(/\*\*|__|`{1,3}/g, '')
+    .split('\n')
+    .map((line) => line.replace(/^\s*[-*+]\s+/, '').trim())
+    .filter(Boolean)
+    .join(' ')
+    .replace(/([。！？；：])\s*[-*+]\s+/g, '$1 ')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 /** 片段里高亮关键词：只做纯文本切分，不拼 HTML（XSS 无入口） */
@@ -339,8 +385,16 @@ onMounted(() => {
   probeEmbed()
 })
 
-// 状态一变就落一次会话：跳去原文再点「检索」回来，还能看到刚才那批结果
-watch([tab, question, hits, hitsQuery, hitsFallback], saveState, { deep: true })
+// 状态一变就落一次会话：跳去原文再点「检索」回来，还能看到刚才的回答与来源
+watch(
+  [
+    tab, question, hits, hitsQuery, hitsFallback,
+    askedQuestion, answer, sources, noResult, askError, askFallback,
+    currentLogId, currentRecord,
+  ],
+  saveState,
+  { deep: true }
+)
 
 // 组件装好/卸载后重新探测（6-1）：原来只在 onMounted 问一次，装完回来还挂着「去安装」
 watch(componentsTick, probeEmbed)
@@ -628,11 +682,13 @@ watch(question, () => {
                 @click="openAt(hit.item_id, hit.content, hit.source, hit.chunk_id, hitsQuery)"
               >                <span class="hit-head">
                   <span class="hit-title">{{ hit.item_title }}</span>
-                  <span class="badge badge-soft">{{ hit.match_type }}</span>
+                  <span v-if="matchLabel(hit.match_type)" class="badge badge-soft">
+                    {{ matchLabel(hit.match_type) }}
+                  </span>
                   <span v-if="hit.source === 'note'" class="hit-src">笔记</span>
                 </span>
                 <span class="hit-text">
-                  <template v-for="(part, index) in snippetParts(hit.snippet, hitsQuery)" :key="index">
+                  <template v-for="(part, index) in snippetParts(cleanSnippet(hit.snippet), hitsQuery)" :key="index">
                     <mark v-if="part.hit">{{ part.text }}</mark>
                     <template v-else>{{ part.text }}</template>
                   </template>
@@ -675,7 +731,6 @@ watch(question, () => {
       <template #meta="{ item }">
         {{ shortTime(item.created_at) }}
         <template v-if="item.source_count"> · 来源 {{ item.source_count }} 段</template>
-        <template v-if="item.completion_tokens"> · {{ item.completion_tokens }} tokens</template>
       </template>
     </SideDrawer>
   </div>

@@ -100,7 +100,7 @@ watch(
 
 function onInput() {
   clearTimeout(timer)
-  timer = setTimeout(() => emit('search', keyword.value.trim()), 300)
+  timer = setTimeout(() => emit('search', keyword.value.trim()), 200)
 }
 
 function clearKeyword() {
@@ -126,8 +126,9 @@ function clearKeyword() {
     <div class="list-toolbar">
       <div class="list-search-row">
         <!-- 搜索：图标在左、清空在右，标签对屏幕阅读器可见即可（搜索框的用途由占位符与图标共同表达） -->
-        <div class="search">
-          <Icon name="search" :size="16" class="search-icon" />
+        <div class="search" :aria-busy="loading && Boolean(keyword) ? 'true' : undefined">
+          <progress v-if="loading && keyword" class="spin search-spin" aria-hidden="true" />
+          <Icon v-else name="search" :size="16" class="search-icon" />
           <input
             v-model="keyword"
             class="input search-input"
@@ -660,5 +661,13 @@ function clearKeyword() {
   .list-truncated {
     padding: var(--space-1) var(--space-3);
   }
+}
+
+/* 搜索请求在飞时，放大镜换成小转环：输入到结果有几百毫秒，不给等待信号会像没搜 */
+.search-spin {
+  position: absolute;
+  left: calc(var(--space-3) + 2px);
+  color: var(--c-text-3);
+  pointer-events: none;
 }
 </style>

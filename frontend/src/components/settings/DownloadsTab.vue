@@ -227,7 +227,7 @@ onBeforeUnmount(() => {
           </template>
 
           <template v-else>
-            <span v-if="!isDemo" class="hint">{{ item.state === 'broken' ? '重装一次通常能修' : `下载 ${fileSize(item.size, 0)}` }}</span>
+            <span v-if="!isDemo && item.state === 'broken'" class="hint">重装一次通常能修</span>
             <button
               class="btn btn-sm"
               :class="{ 'btn-primary': item.id === primaryInstall }"

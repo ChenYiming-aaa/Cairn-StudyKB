@@ -9,7 +9,7 @@
  * 更新本身收进独立的 `UpdateDialog`（点「检查更新」打开，Esc/点遮罩都能关），
  * 下载与进度仍挂在 `useUpdater` 的模块级单例上 —— 关掉弹窗、切页签、关设置都不会断。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { api } from '../../api/client'
 import { useSettings } from '../../composables/useSettings'
@@ -158,6 +158,51 @@ const cfgState = computed(() => {
   return { tone: 'ok', text: c.strict ? '只读数据目录（严格模式）' : '只读数据目录' }
 })
 
+/** 诊断信息（提交 / 配置来源 / 路径）：排障用，收进折叠区；可一键复制发给维护者 */
+const diagCopied = ref(false)
+let copyTimer = null
+
+const diagText = computed(() => {
+  const lines = [
+    `Cairn ${version.value}`,
+    `运行平台：${platform.value}`,
+    `构建时间：${builtAt.value || '—'}`,
+    `提交：${commit.value || (isDemo ? 'DEMO' : 'SOURCE')}`,
+    `配置来源：${cfgState.value.text}`,
+  ]
+  if (cfg.value?.env_file) lines.push(`配置文件：${cfg.value.env_file}`)
+  if (cfg.value?.hint) lines.push(`提示：${cfg.value.hint}`)
+  return lines.join('\n')
+})
+
+async function copyDiag() {
+  let ok
+  try {
+    await navigator.clipboard.writeText(diagText.value)
+    ok = true
+  } catch {
+    // 剪贴板 API 不可用（非安全上下文 / 权限被拒）：退回临时 textarea + execCommand
+    const area = document.createElement('textarea')
+    area.value = diagText.value
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    try {
+      ok = document.execCommand('copy')
+    } catch {
+      ok = false
+    }
+    area.remove()
+  }
+  diagCopied.value = Boolean(ok)
+  clearTimeout(copyTimer)
+  if (ok) copyTimer = setTimeout(() => { diagCopied.value = false }, 1600)
+}
+
+onBeforeUnmount(() => clearTimeout(copyTimer))
+
 /** 打开更新弹窗：第一次进来（idle）由弹窗自己发起检查 */
 function openUpdate() {
   updateOpen.value = true
@@ -184,10 +229,6 @@ function openNotes() {
             把看过的网页、视频、文章收进本地知识库，让模型整理成可检索、可复习的知识资产。
           </p>
         </div>
-        <div class="id-side">
-          <span>COMMIT {{ commit || (isDemo ? 'DEMO' : 'SOURCE') }}</span>
-          <span>{{ builtAt || (isDemo ? '在线演示 · 无构建信息' : '源码运行 · 无构建时间') }}</span>
-        </div>
       </div>
 
       <div class="rule" aria-hidden="true"></div>
@@ -210,17 +251,40 @@ function openNotes() {
           </dd>
         </div>
         <div class="fact">
-          <dt>配置来源</dt>
-          <dd class="src" :class="cfgState.tone">{{ cfgState.text }}</dd>
+          <dt>构建时间</dt>
+          <dd class="mono">{{ builtAt || '—' }}</dd>
         </div>
       </dl>
 
-      <p class="cfg-file" :title="cfg?.env_file || ''">
-        配置文件：<span class="path"><template v-for="(seg, i) in pathParts(cfg?.env_file)" :key="i">{{ seg }}<wbr /></template></span>
-      </p>
-      <p v-if="cfg?.hint" class="cfg-hint">
-        <template v-for="(seg, i) in pathParts(cfg.hint)" :key="i">{{ seg }}<wbr /></template>
-      </p>
+      <!-- 提交号、配置来源与文件路径只在排障时有用：首屏不铺开，收进折叠区 -->
+      <details class="diag">
+        <summary class="diag-summary">诊断信息</summary>
+        <dl class="diag-list">
+          <div class="diag-row">
+            <dt>提交</dt>
+            <dd class="mono">{{ commit || (isDemo ? '演示站' : '源码运行') }}</dd>
+          </div>
+          <div class="diag-row">
+            <dt>配置来源</dt>
+            <dd class="src" :class="cfgState.tone">{{ cfgState.text }}</dd>
+          </div>
+          <div class="diag-row">
+            <dt>配置文件</dt>
+            <dd class="mono diag-path">
+              <template v-for="(seg, i) in pathParts(cfg?.env_file)" :key="i">{{ seg }}<wbr /></template>
+            </dd>
+          </div>
+          <div v-if="cfg?.hint" class="diag-row">
+            <dt>提示</dt>
+            <dd class="diag-warn">
+              <template v-for="(seg, i) in pathParts(cfg.hint)" :key="i">{{ seg }}<wbr /></template>
+            </dd>
+          </div>
+        </dl>
+        <button class="btn btn-sm diag-copy" type="button" @click="copyDiag">
+          {{ diagCopied ? '已复制' : '复制诊断信息' }}
+        </button>
+      </details>
     </header>
 
     <!-- 版本与更新：一屏唯一的主按钮 -->
@@ -379,20 +443,6 @@ function openNotes() {
   color: var(--c-text-3);
 }
 
-.id-side {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--c-text-3);
-  text-align: right;
-  white-space: nowrap;
-}
-
 .rule {
   height: 1px;
   background: var(--c-border);
@@ -456,24 +506,78 @@ function openNotes() {
   color: var(--c-warning-ink);
 }
 
-.cfg-file,
-.cfg-hint {
-  margin: 0;
+.diag {
+  border-top: 1px dashed var(--c-border);
+  padding-top: 6px;
+}
+
+.diag-summary {
+  width: fit-content;
   font-size: 11px;
   line-height: 16px;
   color: var(--c-text-3);
-  overflow-wrap: anywhere;
+  cursor: pointer;
+  user-select: none;
 }
 
-.cfg-file {
-  font-family: var(--font-mono);
-  overflow: hidden;
-  text-overflow: ellipsis;
+.diag-summary:hover {
+  color: var(--c-text-1);
+}
+
+.diag-summary:focus-visible {
+  outline: none;
+  border-radius: 3px;
+  box-shadow: var(--focus-ring);
+}
+
+.diag[open] .diag-summary {
+  margin-bottom: 4px;
+}
+
+.diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.diag-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diag-row dt {
+  flex: none;
+  width: 56px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--c-text-3);
   white-space: nowrap;
 }
 
-.cfg-hint {
+.diag-row dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--c-text-2);
+  overflow-wrap: anywhere;
+}
+
+.diag-path {
+  font-family: var(--font-mono);
+}
+
+.diag-warn {
   color: var(--c-warning-ink);
+}
+
+.diag-copy {
+  margin-top: 6px;
+  min-height: 28px;
 }
 
 /* ── 版本与更新卡 ── */
@@ -707,12 +811,8 @@ function openNotes() {
   color: var(--c-text-1);
 }
 
-/* ── 手机档：单列、44 热区、去掉提交信息 ── */
+/* ── 手机档：单列、44 热区 ── */
 @media (max-width: 899px) {
-  .id-side {
-    display: none;
-  }
-
   .facts {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;

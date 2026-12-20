@@ -217,13 +217,14 @@ function doRemove() {
 <style scoped>
 .dhead {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-5);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
   flex: none;
 }
 
 .dhead-main {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -334,6 +335,7 @@ function doRemove() {
   box-shadow: var(--focus-ring-inset);
 }
 
+/* 操作行不再和标题抢同一行的宽度：12 字标题在 1440 宽下曾被挤成两行 */
 .dhead-actions {
   display: flex;
   align-items: center;
@@ -341,7 +343,7 @@ function doRemove() {
   flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
-  max-width: 46%;
+  width: 100%;
 }
 
 .dhead-hint {
@@ -361,15 +363,9 @@ function doRemove() {
   color: var(--c-danger-ink);
 }
 
-/* 窄窗：操作行掉到标题下方并左对齐 */
+/* 窄窗：操作行左对齐（结构本来就是标题在上、操作在下） */
 @media (max-width: 1024px) {
-  .dhead {
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-
   .dhead-actions {
-    max-width: none;
     justify-content: flex-start;
   }
 }

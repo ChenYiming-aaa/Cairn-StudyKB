@@ -6,6 +6,8 @@ import CategoryTree from '../components/CategoryTree.vue'
 import ItemDetail from '../components/ItemDetail.vue'
 import ItemList from '../components/ItemList.vue'
 import TodayBar from '../components/TodayBar.vue'
+import Button from '../ui/SpringButton.vue'
+import Dialog from '../ui/Dialog.vue'
 import Icon from '../ui/Icon.vue'
 import { api, friendlyMessage } from '../api/client'
 import { useLayout } from '../composables/useLayout'
@@ -100,6 +102,8 @@ watch(
 const recent = ref([])
 
 const organizingAll = ref(false)
+// 批量整理确认：一次会把当前筛选下所有待整理内容排进模型队列，先让用户看清条数
+const organizeConfirmOpen = ref(false)
 // 批量移入：勾中的 id 放在页面这一层，失败项要留下、成功项才剔除（H4）
 const picked = ref([])
 const moving = ref(null)
@@ -140,7 +144,11 @@ async function loadTree() {
   }
 }
 
+// 连续搜索时旧请求可能比新请求晚回来：只认最后一次，别让旧结果盖掉新结果
+let listSeq = 0
+
 async function loadList() {
+  const seq = ++listSeq
   listLoading.value = true
   listError.value = ''
   const unrefined = !(
@@ -155,6 +163,7 @@ async function loadList() {
       q: filter.q || undefined,
       workspace_id: filter.workspace_id === '' ? undefined : filter.workspace_id,
     })
+    if (seq !== listSeq) return
     items.value = data.items || []
     total.value = data.total || 0
     if (unrefined) {
@@ -162,11 +171,12 @@ async function loadList() {
       hasAnyItem.value = total.value > 0
     }
   } catch (err) {
+    if (seq !== listSeq) return
     listError.value = friendlyMessage(err)
     items.value = []
     total.value = 0
   } finally {
-    listLoading.value = false
+    if (seq === listSeq) listLoading.value = false
   }
 }
 
@@ -309,7 +319,14 @@ watch(
   () => loadTree()
 )
 
+function askOrganizePending() {
+  if (organizingAll.value || !pendingCount.value) return
+  organizeConfirmOpen.value = true
+}
+
 async function organizePending() {
+  organizeConfirmOpen.value = false
+  if (organizingAll.value) return
   organizingAll.value = true
   try {
     const result = await api.organizePending({
@@ -602,6 +619,8 @@ onBeforeUnmount(() => {
         @workspace="onWorkspace"
         @workspaces-changed="refreshAll"
         @ingest="openPaste"
+        :result-total="total"
+        @close="closeFilters"
       />
 
       <ItemList
@@ -628,7 +647,7 @@ onBeforeUnmount(() => {
         @delete="onBulkDelete"
         @search="onSearch"
         @retry="loadList"
-        @organize-pending="organizePending"
+        @organize-pending="askOrganizePending"
         @select-recent="focusOnItem"
         @create="openPaste"
         @open-search="router.push('/ask')"
@@ -664,6 +683,24 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
+
+    <Dialog
+      :open="organizeConfirmOpen"
+      title="开始整理这些内容？"
+      size="sm"
+      @close="organizeConfirmOpen = false"
+    >
+      <p class="organize-confirm">
+        会把当前筛选下的 <b>{{ pendingCount }}</b> 条内容交给模型逐条整理，生成标题、摘要、笔记和要点；
+        每条大约几秒到十几秒，期间可以继续看别的内容，进度在「任务」里看。
+      </p>
+      <template #footer>
+        <Button @click="organizeConfirmOpen = false">取消</Button>
+        <Button variant="primary" icon="refresh" data-autofocus @click="organizePending">
+          开始整理 {{ pendingCount }} 条
+        </Button>
+      </template>
+    </Dialog>
   </div>
 </template>
 
@@ -910,5 +947,17 @@ onBeforeUnmount(() => {
   .kb-list-reopen {
     display: none;
   }
+}
+
+.organize-confirm {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  color: var(--c-text-2);
+}
+
+.organize-confirm b {
+  color: var(--c-text-1);
+  font-variant-numeric: tabular-nums;
 }
 </style>

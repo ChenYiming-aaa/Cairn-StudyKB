@@ -69,7 +69,7 @@ async function submit() {
         @click="submit"
       >
         <progress v-if="submitting" class="spin" aria-hidden="true" />
-        {{ submitting ? '正在保存…' : '加入知识库' }}
+        {{ submitting ? '正在保存…' : '存进知识库' }}
       </button>
     </div>
   </div>

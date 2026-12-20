@@ -37,7 +37,7 @@ export default createRouter({
     { path: '/', name: 'knowledge', component: Knowledge, meta: { title: '知识库' } },
     { path: '/dashboard', name: 'dashboard', component: Dashboard, meta: { title: '仪表盘' } },
     { path: '/ask', name: 'ask', component: Ask, meta: { title: '检索' } },
-    { path: '/pages', name: 'html-pages', component: HtmlPages, meta: { title: '导出' } },
+    { path: '/pages', name: 'html-pages', component: HtmlPages, meta: { title: '学习页' } },
     { path: '/practice', name: 'practice', component: Practice, meta: { title: '练习' } },
     // 试卷复核（T10.3）：从原件详情进，参数是原件 id —— 复核的是「这份文件」，不是内容
     { path: '/exam/:fileId', name: 'exam-review', component: ExamReview, meta: { title: '试卷复核' } },

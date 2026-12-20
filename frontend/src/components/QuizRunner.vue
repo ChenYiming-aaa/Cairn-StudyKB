@@ -492,7 +492,7 @@ async function judge(item, correct) {
     <div v-else-if="phase === 'result' && result" class="result">
       <div class="score">
         <div class="score-main">
-          <b>{{ correctCount }}</b><span>/ {{ result.total }}</span>
+          <b>{{ correctCount }}</b><span> / {{ result.total }}</span>
         </div>
         <div class="score-side">
           <p class="score-acc">正确率 {{ accuracyText }}</p>

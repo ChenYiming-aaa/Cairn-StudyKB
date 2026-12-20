@@ -3,7 +3,7 @@
  * 手机档底部导航（≤899px）。
  *
  * 和顶栏那排 `.nav` 是**同一批入口**，不是第二套信息架构：
- * 知识库 / 检索 / 导出 / 练习 / 复习。桌面把导航放顶栏是因为鼠标横移便宜、
+ * 知识库 / 检索 / 学习页 / 练习 / 复习。桌面把导航放顶栏是因为鼠标横移便宜、
  * 且顶栏还能并排放采集与设置；手机上拇指够不到屏幕顶部，底部 5 格才是可达区。
  *
  * 三条必须守住的：
@@ -28,7 +28,7 @@ import Icon from './Icon.vue'
 const TABS = [
   { to: '/', icon: 'library', label: '知识库' },
   { to: '/ask', icon: 'search', label: '检索' },
-  { to: '/pages', icon: 'export', label: '导出' },
+  { to: '/pages', icon: 'export', label: '学习页' },
   { to: '/practice', icon: 'practice', label: '练习' },
   { to: '/review', icon: 'review', label: '复习' },
 ]

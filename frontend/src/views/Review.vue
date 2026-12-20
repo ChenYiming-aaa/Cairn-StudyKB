@@ -319,16 +319,19 @@ onMounted(loadDue)
     <!-- ══ 复习专注舞台（v0.7 画板 05 / 06）：一题一屏，卡 680 + 侧栏 360 ══ -->
     <template v-if="practicing && runQuestions.length">
       <header class="focus-top">
-        <button class="focus-exit-m" type="button" aria-label="退出本轮" @click="exitFocus">
-          <Icon name="arrow-left" :size="16" />
-          <span>退出</span>
-        </button>
-        <span class="focus-crumb">复习 <span aria-hidden="true">/</span> 今日待复习</span>
-        <span class="focus-count-m">{{ runProgress.index + 1 }} / {{ runProgress.total }}</span>
-        <button class="btn btn-sm focus-exit" type="button" @click="exitFocus">退出本轮</button>
+        <span v-if="runProgress.phase === 'result'" class="focus-done">本轮完成</span>
+        <template v-else>
+          <button class="focus-exit-m" type="button" aria-label="退出本轮" @click="exitFocus">
+            <Icon name="arrow-left" :size="16" />
+            <span>退出</span>
+          </button>
+          <span class="focus-crumb">复习 <span aria-hidden="true">/</span> 今日待复习</span>
+          <span class="focus-count-m">{{ runProgress.index + 1 }} / {{ runProgress.total }}</span>
+          <button class="btn btn-sm focus-exit" type="button" @click="exitFocus">退出本轮</button>
+        </template>
       </header>
 
-      <div class="focus-progress">
+      <div v-if="runProgress.phase !== 'result'" class="focus-progress">
         <span class="focus-step">第 {{ runProgress.index + 1 }} 题 <span aria-hidden="true">/</span> 共 {{ runProgress.total }} 题</span>
         <span class="focus-bar" aria-hidden="true">
           <i :style="{ width: `${runProgress.total ? Math.round((runProgress.index / runProgress.total) * 100) : 0}%` }" />
@@ -1354,5 +1357,12 @@ onMounted(loadDue)
   .focus-side {
     display: none;
   }
+}
+
+/* 结算态页头：题号、进度条与 ETA 都已结束，只留一句「本轮完成」 */
+.focus-done {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--c-text-1);
 }
 </style>

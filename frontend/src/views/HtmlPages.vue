@@ -50,6 +50,8 @@ const generating = ref(false)
 
 const current = ref(null)       // { id, title, size_bytes }
 const previewKey = ref(0)
+// 刚生成时这组勾选/标题的签名：对得上才把按钮叫「重新生成」，换了内容就回到「生成学习页」
+const generatedSig = ref('')
 
 const historyOpen = ref(false)
 const historyLoading = ref(false)
@@ -59,6 +61,14 @@ const historyTotal = ref(0)
 
 const pickedCount = computed(() => picked.value.length)
 const canGenerate = computed(() => pickedCount.value > 0 && !generating.value)
+const currentSig = computed(() => `${picked.value.join(',')}|${title.value.trim()}`)
+const regenerating = computed(
+  () => Boolean(current.value) && generatedSig.value !== '' && generatedSig.value === currentSig.value
+)
+const generateLabel = computed(() => {
+  const head = regenerating.value ? '重新生成' : '生成学习页'
+  return generating.value ? '生成中…' : `${head}${pickedCount.value ? `（${pickedCount.value}）` : ''}`
+})
 const previewSrc = computed(() =>
   current.value ? `${api.htmlUrl(current.value.id)}?v=${previewKey.value}` : ''
 )
@@ -104,6 +114,7 @@ async function generate() {
     current.value = result
     previewKey.value += 1
     if (!title.value.trim()) title.value = result.title
+    generatedSig.value = currentSig.value
     toast.ok(`已生成「${result.title}」，${fileSize(result.size_bytes)}`)
     // 手机档：生成完把选择器收起来，整屏让给预览（桌面两栏并排，不需要）
     pickerOpen.value = false
@@ -357,9 +368,10 @@ onMounted(() => {
               variant="primary"
               size="sm"
               :disabled="!canGenerate"
+              :title="regenerating ? '按当前勾选再生成一份；上一份会留在历史里' : ''"
               @click="generate"
             >
-              {{ generating ? '生成中…' : `生成学习页${pickedCount ? `（${pickedCount}）` : ''}` }}
+              {{ generateLabel }}
             </Button>
           </div>
         </div>

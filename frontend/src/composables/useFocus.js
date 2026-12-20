@@ -25,14 +25,15 @@ const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre'
  * 加 class 既要 `:deep` 又要担心组件重渲染把它冲掉，行内样式最省心，
  * 颜色仍走令牌（`--c-mark`），换主题照样跟着变。
  */
-export function highlightIn(root, chunk, hint) {
+export function highlightIn(root, chunk, hint, { hintFloor = 4, chunkFloor = 8 } = {}) {
   if (!root) return null
   const nodes = [...root.querySelectorAll(BLOCKS)].filter((el) => !el.querySelector(BLOCKS))
   if (!nodes.length) return null
   const haystacks = nodes.map((el) => squash(el.textContent))
 
-  // 搜索词优先：用户点的是「这一句」，而 chunk 的起点可能在上一页/上一段
-  for (const [text, floor] of [[hint, 4], [chunk, 8]]) {
+  // 搜索词优先：用户点的是「这一句」，而 chunk 的起点可能在上一页/上一段。
+  // 笔记引用是按行/标题定位的，可由调用方把下限降到 2 字（如小标题「复述」）。
+  for (const [text, floor] of [[hint, hintFloor], [chunk, chunkFloor]]) {
     const needle = squash(text)
     if (needle.length < floor) continue
     for (const size of [600, 400, 240, 160, 120, 80, 48, 24, 16, 12, needle.length]) {

@@ -112,9 +112,15 @@ def _detail_shape(row: sqlite3.Row, conn: sqlite3.Connection) -> dict:
 
 @router.post("")
 def create_item(body: CreateBody) -> JSONResponse:
-    first_line = (body.raw_content.strip().splitlines() or ["未命名条目"])[0]
-    # 占位标题只用于整理前列表可读；整理后会被 AI 生成的标题覆盖（≤20 字）
-    title = (body.title or first_line[:40]).strip() or "未命名条目"
+    first_line = (body.raw_content.strip().splitlines() or ["未命名条目"])[0].strip()
+    # 占位标题只用于整理前列表可读；整理后会被 AI 生成的标题覆盖（≤20 字）。
+    # 只取前 16 字加省略号：40 字整句会把列表一行占满、详情标题折成两行，失败时也像坏数据
+    if body.title:
+        title = body.title.strip()
+    elif len(first_line) > 16:
+        title = first_line[:16].rstrip() + "…"
+    else:
+        title = first_line or "未命名条目"
     conn = get_conn()
     try:
         with conn:

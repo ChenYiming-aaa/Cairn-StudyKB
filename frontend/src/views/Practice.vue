@@ -66,6 +66,14 @@ const loading = ref(true)
 const listError = ref('')
 const keyword = ref('')
 
+/** 输入即过滤已加载的材料：不用先按 Enter 才知道搜的是哪几条。
+    只筛显示列表，不改当前选中材料；要跨出前 100 条仍可回车走服务端搜索。 */
+const visibleItems = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
+  if (!q) return items.value
+  return items.value.filter((it) => String(it.title || '').toLowerCase().includes(q))
+})
+
 const itemId = ref(null)
 /**
  * 多选材料（2026-12-11）：一次挑几条，各出一套题，合成一轮作答。
@@ -622,7 +630,7 @@ onMounted(async () => {
             <p v-else-if="listError" class="cfg-note error">{{ listError }}</p>
             <!-- 空态：一句现状 + 一个能点的出口（L 组）。只说「到知识库去」而不给按钮，
                  等于让用户自己找路 —— 与列表空态（已有采集按钮）的句式对齐 -->
-            <div v-else-if="!items.length" class="cfg-empty">
+            <div v-else-if="!visibleItems.length" class="cfg-empty">
               <p v-if="keyword" class="cfg-note">标题里没有「{{ keyword }}」。换个词，或者<button class="link-btn" type="button" @click="router.push('/ask')">去检索正文</button></p>
               <template v-else>
                 <p class="cfg-note">还没有整理好的内容，整理完就能出题。</p>
@@ -632,7 +640,7 @@ onMounted(async () => {
               </template>
             </div>
             <ul v-else class="item-list">
-              <li v-for="item in items" :key="item.id">
+              <li v-for="item in visibleItems" :key="item.id">
                 <button
                   class="item-row"
                   type="button"

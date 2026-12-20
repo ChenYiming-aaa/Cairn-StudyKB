@@ -119,14 +119,29 @@ async function save() {
 
 .edit {
   flex: none;
-  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  margin-top: 4px;
   font-size: var(--fs-xs);
   color: var(--c-text-3);
   background: none;
   border: 1px solid var(--c-border);
   border-radius: var(--radius-sm);
-  padding: 1px 6px;
+  padding: 2px 8px;
   cursor: pointer;
+}
+
+/* 手机档（390×844）：原先「改」实测只有 26×23，低于 44×44 触控标准 */
+@media (max-width: 899px) {
+  .edit {
+    min-width: 44px;
+    min-height: 44px;
+    margin-top: 0;
+    font-size: var(--fs-sm);
+  }
 }
 
 .edit:hover {

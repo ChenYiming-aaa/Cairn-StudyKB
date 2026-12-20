@@ -15,6 +15,7 @@ import InsightPanel from './detail/InsightPanel.vue'
 import ProgressRing from './detail/ProgressRing.vue'
 import StatTile from './detail/StatTile.vue'
 import Button from '../ui/SpringButton.vue'
+import Dialog from '../ui/Dialog.vue'
 import EmptyState from '../ui/EmptyState.vue'
 import Skeleton from '../ui/Loading.vue'
 import Tabs from '../ui/AnimatedTabs.vue'
@@ -50,6 +51,10 @@ const { theme, resolvedMode } = useTheme()
 
 const tab = ref('summary')
 const organizing = ref(false)
+// 重新整理确认：会重跑模型并覆盖机器整理产物（手改过笔记时还会覆盖手改），不能一点就写
+const reorganizeOpen = ref(false)
+// 引用指向整理笔记时定位的那一段：{ text, hint, key }
+const noteFocus = ref(null)
 // 手机档（画板 06）：底部吸底主操作条（要点数 / 题数 + 唯一主按钮）
 const isMobile = useMobile()
 
@@ -350,6 +355,8 @@ watch(
   () => {
     tab.value = 'summary'
     focus.value = null
+    noteFocus.value = null
+    reorganizeOpen.value = false
     ocrProgress.value = null
     if (ocrTimer) {
       clearTimeout(ocrTimer)
@@ -430,11 +437,24 @@ watch(
   () => {
     const target = focusChunk.value
     if (!target || !props.item || target.itemId !== props.item.id) return
-    // 笔记片段在 textarea 里定位不到，只能切到对应 Tab 让用户自己看
+    // 笔记片段在 textarea 里定位不到：切到「整理笔记」页签，由预览渲染后定位高亮
     tab.value = target.source === 'note' ? 'note' : 'raw'
-    focus.value = target.source === 'note'
-      ? null
-      : { text: target.text, chunkId: target.chunkId || null, hint: target.hint || '', key: Date.now() }
+    if (target.source === 'note') {
+      focus.value = null
+      noteFocus.value = {
+        text: target.text || '',
+        hint: target.hint || '',
+        key: (noteFocus.value?.key || 0) + 1,
+      }
+    } else {
+      noteFocus.value = null
+      focus.value = {
+        text: target.text,
+        chunkId: target.chunkId || null,
+        hint: target.hint || '',
+        key: Date.now(),
+      }
+    }
     focusChunk.value = null
   },
   { immediate: true }
@@ -447,12 +467,24 @@ function stop() {
   }
 }
 
+function requestOrganize() {
+  const item = props.item
+  if (!item || busy.value) return
+  if (item.status === 'ready') {
+    reorganizeOpen.value = true
+    return
+  }
+  organize()
+}
+
+function confirmReorganize() {
+  reorganizeOpen.value = false
+  organize()
+}
+
 function organize() {
   const item = props.item
   if (!item || busy.value) return
-  // 数据契约 §3：note_edited=1 时重新整理会覆盖手改内容，必须先确认
-  if (item.note_edited && !window.confirm('重新整理会覆盖你手改过的笔记，并按正文重新生成标题。继续？')) return
-
   organizing.value = true
   api
     .organize(item.id)
@@ -689,7 +721,7 @@ onBeforeUnmount(() => {
             :can-import-exam="canImportExam"
             :exam-blocked-by-read="examBlockedByRead"
             :workspaces="workspaces"
-            @organize="organize"
+            @organize="requestOrganize"
             @remove="remove"
             @practice="practiceThis"
             @reocr="reocr"
@@ -713,7 +745,13 @@ onBeforeUnmount(() => {
           <SummaryPane v-show="tab === 'summary'" :item="item" />
 
           <div v-show="tab === 'note'" class="pane pane-note">
-            <NoteEditor :key="item.id" :item-id="item.id" :note="item.structured_note || ''" @saved="onNoteSaved" />
+            <NoteEditor
+              :key="item.id"
+              :item-id="item.id"
+              :note="item.structured_note || ''"
+              :focus="noteFocus"
+              @saved="onNoteSaved"
+            />
           </div>
 
           <!-- T9.10：原文按原件格式分派（PDF 页图、Word 版式、PPT 大纲、图片对照）；
@@ -870,6 +908,27 @@ onBeforeUnmount(() => {
           </InsightPanel>
         </aside>
       </Transition>
+
+      <Dialog
+        :open="reorganizeOpen"
+        title="重新整理这条内容？"
+        size="sm"
+        @close="reorganizeOpen = false"
+      >
+        <p class="reorg-text">
+          会按原文重新生成标题、摘要、要点和笔记。
+          <template v-if="item.note_edited">
+            <b>你手改过的笔记会被覆盖</b>，不会自动留底。
+          </template>
+          大约几秒到十几秒，期间可以继续看其他内容。
+        </p>
+        <template #footer>
+          <Button @click="reorganizeOpen = false">取消</Button>
+          <Button variant="primary" icon="refresh" data-autofocus @click="confirmReorganize">
+            重新整理
+          </Button>
+        </template>
+      </Dialog>
     </template>
   </section>
 </template>
@@ -1242,11 +1301,28 @@ onBeforeUnmount(() => {
   }
 
   /* 页签可横向滑动（AnimatedTabs 自己就是 overflow-x:auto），
-     但要让最后一项不被右边切掉半格 */
+     但 390 宽下四项原本只露三项：手机档改为等宽铺满、收起图标与多余内边距 */
   .detail :deep(.detail-tabs) {
     margin-top: var(--space-3);
     margin-bottom: var(--space-2);
-    padding-right: var(--space-2);
+  }
+
+  .detail :deep(.detail-tabs .a-tab) {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    gap: 4px;
+    padding: var(--space-2) 2px;
+    font-size: var(--fs-xs);
+  }
+
+  .detail :deep(.detail-tabs .a-tab > svg) {
+    display: none;
+  }
+
+  .detail :deep(.detail-tabs .a-tab-count) {
+    min-width: 16px;
+    padding: 0 4px;
   }
 
   .detail-state {
@@ -1297,5 +1373,16 @@ onBeforeUnmount(() => {
   .detail-body {
     padding-bottom: 84px !important;
   }
+}
+
+.reorg-text {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  color: var(--c-text-2);
+}
+
+.reorg-text b {
+  color: var(--c-warning-ink);
 }
 </style>

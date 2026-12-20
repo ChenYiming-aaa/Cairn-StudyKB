@@ -266,7 +266,7 @@ function onOpen(itemId) {
         </router-link>
         <router-link to="/pages" class="rail-item" active-class="on">
           <Icon name="export" :size="20" />
-          <span>导出</span>
+          <span>学习页</span>
         </router-link>
         <router-link to="/practice" class="rail-item" active-class="on">
           <Icon name="practice" :size="20" />
@@ -345,7 +345,7 @@ function onOpen(itemId) {
         <button
           class="rail-item"
           type="button"
-          title="设置：模型、外观、下载、关于"
+          title="设置：模型、外观、组件、关于"
           aria-label="设置"
           @click="openSettings()"
         >

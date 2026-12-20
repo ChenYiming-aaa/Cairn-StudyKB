@@ -36,8 +36,10 @@ const props = defineProps({
   // '' | 'pending' | 'organizing'
   status: { type: String, default: '' },
   loading: { type: Boolean, default: false },
+  // 当前列表结果数：抽屉打开时列表被遮罩挡住，底部按钮直接告诉用户会看到多少条
+  resultTotal: { type: Number, default: 0 },
 })
-const emit = defineEmits(['select', 'status', 'ingest', 'workspace', 'workspaces-changed'])
+const emit = defineEmits(['select', 'status', 'ingest', 'workspace', 'workspaces-changed', 'close'])
 
 const keyword = ref('')
 const catRef = ref(null)
@@ -168,6 +170,13 @@ function onSelect(payload) {
       </template>
     </div>
 
+    <!-- 桌面档：筛选可以叠加多维（分类 + 标签 + 工作区），所以选完不自动收；
+         但列表被遮罩挡着，得有一眼能看到的出口，并报出当前结果数 -->
+    <div class="side-foot">
+      <button class="btn btn-primary side-view" type="button" @click="emit('close')">
+        查看 {{ resultTotal }} 条结果
+      </button>
+    </div>
   </SidePanel>
 </template>
 
@@ -250,5 +259,18 @@ function onSelect(payload) {
   margin: var(--space-4) var(--space-2) 0;
   font-size: var(--fs-xs);
   color: var(--c-text-3);
+}
+
+.side-foot {
+  flex: 0 0 auto;
+  padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--c-border);
+  background: var(--c-bg-1);
+}
+
+.side-view {
+  width: 100%;
+  min-height: 36px;
+  justify-content: center;
 }
 </style>

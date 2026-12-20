@@ -88,7 +88,17 @@ async function onSendCode() {
     }
     startCountdown(res.resend_after || 60)
   } catch (err) {
-    authError.value = friendlyMessage(err)
+    // 限流（429）也进入倒计时：后端把剩余秒数放在 message 与 detail=retry_after=N 里。
+    // 只弹一句「等一会儿」按钮却还能点，用户只会再点一次再撞一次墙。
+    const limited = err?.status === 429 && err?.code === 'CODE_TOO_FREQUENT'
+    if (limited) {
+      const fromDetail = /retry_after=(\d+)/.exec(String(err.detail || ''))
+      const fromMsg = /(\d+)\s*秒/.exec(String(err.message || ''))
+      const wait = Number(fromDetail?.[1] || fromMsg?.[1] || 0)
+      if (wait > 0) startCountdown(wait)
+    }
+    // 限流时后端已说清「N 秒后再试」，别被通用文案「稍等一会儿」盖掉
+    authError.value = limited && err?.message ? err.message : friendlyMessage(err)
   } finally {
     sending.value = false
   }
